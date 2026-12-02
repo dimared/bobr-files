@@ -1,4 +1,4 @@
-import {Folder} from '@gravity-ui/icons';
+import {ArrowRight, Folder} from '@gravity-ui/icons';
 import {Button, Icon, TextInput} from '@gravity-ui/uikit';
 import {useEffect, useState} from 'react';
 import type {RefObject} from 'react';
@@ -66,7 +66,10 @@ export function PathEditor({api, address, busy, showHidden, input, onChange, onG
                     onGo(choices[index]);
                 }
             }} />
-        <Button type="submit" view="action" size="m" disabled={busy || !address}>Go</Button>
+        <Button type="submit" view="action" size="m" disabled={busy || !address}
+            title="Open folder" aria-label="Open folder">
+            <Icon data={ArrowRight} size={16} />
+        </Button>
         {choices.length > 0 && !busy && <div id="path-options" className="path-options" role="listbox" aria-label="Matching folders">
             {choices.map((choice, i) => <button key={choice} type="button" tabIndex={-1}
                 role="option" id={'path-option-' + i} aria-selected={i === index} title={choice}

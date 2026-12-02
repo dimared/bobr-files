@@ -9,6 +9,7 @@ html, body.g-root, #root {
 
 :root {
     color-scheme: dark;
+    --graphite: #191b1e;
     --ink: #eeeeed;
     --muted: #adb1b9;
     --quiet: #9399a3;
@@ -37,7 +38,7 @@ body.g-root {
     height: 100%;
     min-width: 0;
     color: var(--ink);
-    background: rgba(25, 27, 30, 0.73);
+    background: color-mix(in srgb, var(--graphite) 73%, transparent);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }
 
@@ -127,8 +128,7 @@ button:disabled { cursor: default; }
 .storage {
     display: grid;
     gap: 7px;
-    margin-top: auto;
-    padding: 10px 3px 0;
+    padding: 8px 3px 0;
     color: var(--muted);
     font-size: 10px;
     font-variant-numeric: tabular-nums;
@@ -628,15 +628,43 @@ button:disabled { cursor: default; }
     .app-shell { background: #191b1e; }
 }
 
-.title-bar { position: relative; }
-.settings-launch { position: absolute; right: 12px; display: flex; gap: 6px; -webkit-app-region: no-drag; }
-.settings-panel { width: min(390px, 70vw); display: grid; gap: 18px; -webkit-app-region: no-drag; }
+.sidebar-bottom { margin-top: auto; flex: 0 0 auto; padding-top: 6px; }
+.settings-launch[aria-expanded='true'] { background: #c1f75214; color: var(--lime); }
+.settings-update-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-left: auto;
+    background: var(--lime);
+}
+
+.settings-modal {
+    --g-color-base-modal: var(--graphite);
+    --g-color-sfx-veil: #090a0d70;
+    --g-modal-border-radius: 12px;
+}
+.settings-dialog {
+    box-shadow: inset 0 0 0 1px var(--line);
+    border-radius: inherit;
+    color: var(--ink);
+}
+.settings-panel { width: min(390px, 70vw); display: grid; gap: 18px; }
 .settings-panel section { display: grid; gap: 10px; }
-.settings-panel h3, .settings-panel p { margin: 0; }
+.settings-panel section + section { border-top: 1px solid var(--line); padding-top: 16px; }
+.settings-panel h3 { margin: 0; font-size: 13px; font-weight: 600; }
 .settings-line { display: flex; align-items: center; gap: 8px; }
-.settings-line > span { flex: 1; overflow-wrap: anywhere; }
-.settings-panel details { border-top: 1px solid var(--line); padding-top: 12px; }
-.settings-panel summary { cursor: pointer; }
-.settings-panel details p, .settings-panel details .settings-line { margin: 9px 0; }
+.settings-line > span { flex: 1; overflow-wrap: anywhere; color: var(--muted); }
+.settings-folder-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings-update-controls { flex-wrap: wrap; justify-content: space-between; }
 .settings-panel [role="status"]:empty { display: none; }
-.settings-done { text-align: right; }
+.settings-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+}
+.settings-footer button { margin-left: auto; }
+.settings-version { color: var(--muted); font-size: 12px; }
+.settings-version strong { color: var(--lime); font-variant-numeric: tabular-nums; }

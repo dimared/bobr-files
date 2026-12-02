@@ -1,14 +1,13 @@
 import {Gear} from '@gravity-ui/icons';
-import {Button, Checkbox, Dialog, Icon, TextInput} from '@gravity-ui/uikit';
+import {Button, Checkbox, Dialog, Icon, SegmentedRadioGroup} from '@gravity-ui/uikit';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
-import type {BobrApi, Preferences, Result, UpdateInfo} from './api';
+import type {BobrApi, Preferences, Result, StartupFolder, UpdateInfo} from './api';
 
 type Props = {api: BobrApi; open: boolean; setOpen: (open: boolean) => void};
 
 export function Settings({api, open, setOpen}: Props) {
     const [prefs, setPrefs] = useState<Preferences>();
-    const [token, setToken] = useState('');
     const [error, setError] = useState('');
     const [checking, setChecking] = useState(false);
     const [update, setUpdate] = useState<UpdateInfo>();
@@ -19,11 +18,9 @@ export function Settings({api, open, setOpen}: Props) {
         const result = await action;
         setError(result.ok ? '' : result.error);
         if (result.ok) setPrefs(result.value);
-        return result.ok;
     }, []);
 
     useEffect(() => {void change(api.preferences());}, [api, change]);
-    useEffect(() => {if (!open) setToken('');}, [open]);
 
     const check = useCallback(async () => {
         const id = ++request.current;
@@ -43,34 +40,41 @@ export function Settings({api, open, setOpen}: Props) {
         return () => window.clearInterval(timer);
     }, [check, prefs?.autoUpdates]);
 
-    async function saveToken(value: string) {
-        if (!await change(api.updateToken(value))) return;
-        setToken('');
-        ++request.current;
-        setUpdate(undefined);
-        setChecking(false);
-        setCheckError('');
-        if (prefs?.autoUpdates) void check();
-    }
-
     async function viewRelease() {
         const result = await api.viewRelease();
         if (!result.ok) setError(result.error);
     }
 
+    const startupFolder = prefs?.startupFolder;
+
     return <>
-        <div className="settings-launch">
-            {update?.state === 'available' && <Button size="s" view="action" onClick={() => setOpen(true)}>
-                Update available
-            </Button>}
-            <Button view="flat" size="s" title="Settings (⌘,)" aria-label="Settings" onClick={() => setOpen(true)}>
-                <Icon data={Gear} size={16} />
-            </Button>
-        </div>
-        <Dialog open={open} onOpenChange={setOpen} aria-label="Settings" maxWidth="s">
+        <button type="button" className="place settings-launch" aria-haspopup="dialog"
+            aria-expanded={open} title="Settings (⌘,)" onClick={() => setOpen(true)}>
+            <span className="place-icon accent-lime"><Icon data={Gear} size={15} /></span>
+            <span>Settings</span>
+            {update?.state === 'available' && <span className="settings-update-dot">
+                <span className="visually-hidden">Update available</span>
+            </span>}
+        </button>
+        <Dialog open={open} onOpenChange={setOpen} aria-label="Settings" maxWidth="s"
+            modalClassName="settings-modal" className="settings-dialog" contentOverflow="auto">
             <Dialog.Header caption="Settings" />
             <Dialog.Body>
                 <div className="settings-panel">
+                    <section>
+                        <h3 id="startup-folder-label">Startup folder</h3>
+                        <SegmentedRadioGroup<StartupFolder['mode']> size="m" width="max"
+                            aria-labelledby="startup-folder-label" value={startupFolder?.mode ?? 'home'}
+                            disabled={!prefs} onUpdate={(mode) => void change(api.startupFolder(mode))}>
+                            <SegmentedRadioGroup.Option value="home">Home</SegmentedRadioGroup.Option>
+                            <SegmentedRadioGroup.Option value="last">Last opened</SegmentedRadioGroup.Option>
+                            <SegmentedRadioGroup.Option value="custom">Custom folder</SegmentedRadioGroup.Option>
+                        </SegmentedRadioGroup>
+                        {startupFolder?.mode === 'custom' && <div className="settings-line">
+                            <span className="settings-folder-path" title={startupFolder.path}>{startupFolder.path}</span>
+                            <Button size="s" onClick={() => void change(api.startupFolder('custom'))}>Change…</Button>
+                        </div>}
+                    </section>
                     <section>
                         <h3>Terminal</h3>
                         <div className="settings-line">
@@ -81,10 +85,9 @@ export function Settings({api, open, setOpen}: Props) {
                     </section>
                     <section>
                         <h3>Updates</h3>
-                        <Checkbox checked={prefs?.autoUpdates ?? false} disabled={!prefs}
-                            onUpdate={(enabled) => void change(api.autoUpdates(enabled))}>Check automatically</Checkbox>
-                        <div className="settings-line">
-                            <span>Installed version {prefs?.version ?? '…'}</span>
+                        <div className="settings-line settings-update-controls">
+                            <Checkbox checked={prefs?.autoUpdates ?? false} disabled={!prefs}
+                                onUpdate={(enabled) => void change(api.autoUpdates(enabled))}>Check automatically</Checkbox>
                             <Button size="s" loading={checking} onClick={() => void check()}>Check Now</Button>
                         </div>
                         <div role="status">
@@ -94,19 +97,12 @@ export function Settings({api, open, setOpen}: Props) {
                                     View release {update.version}
                                 </Button> : null)}
                         </div>
-                        <details>
-                            <summary>Private repository access</summary>
-                            <p>Use a GitHub token with read access to repository contents.</p>
-                            <TextInput type="password" autoComplete="off" placeholder={prefs?.hasToken ? 'Token saved' : 'GitHub token'}
-                                controlProps={{'aria-label': 'GitHub token'}} value={token} onUpdate={setToken} />
-                            <div className="settings-line">
-                                <Button size="s" disabled={!token.trim()} onClick={() => void saveToken(token.trim())}>Save Token</Button>
-                                {prefs?.hasToken && <Button size="s" view="flat" onClick={() => void saveToken('')}>Remove Token</Button>}
-                            </div>
-                        </details>
                     </section>
                     {error && <div role="alert">{error}</div>}
-                    <div className="settings-done"><Button view="action" onClick={() => setOpen(false)}>Done</Button></div>
+                    <footer className="settings-footer">
+                        {prefs?.version && <span className="settings-version">Version <strong>{prefs.version}</strong></span>}
+                        <Button view="normal" onClick={() => setOpen(false)}>Close</Button>
+                    </footer>
                 </div>
             </Dialog.Body>
         </Dialog>

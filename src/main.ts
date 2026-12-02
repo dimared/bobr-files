@@ -11,7 +11,7 @@ import type {IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions} from 
 import {channel} from './api';
 import type {Place, PreviewContent, Result, Thumbnail} from './api';
 import {Files, removePermanently} from './files';
-import {preferences, savePreferences, saveToken} from './preferences';
+import {preferences, savePreferences} from './preferences';
 import {openTerminal} from './terminal';
 import {checkUpdates, releasesPage} from './updates';
 
@@ -72,12 +72,21 @@ handle(channel.autoUpdates, (_owner, enabled) => {
     if (typeof enabled !== 'boolean') throw new Error('Invalid setting.');
     return savePreferences({autoUpdates: enabled});
 }, false);
-handle(channel.updateToken, (_owner, value) => {
-    if (typeof value !== 'string') throw new Error('Invalid token.');
-    return saveToken(value.trim());
-}, false);
 handle(channel.checkUpdates, checkUpdates, false);
 handle(channel.viewRelease, () => shell.openExternal(releasesPage), false);
+handle(channel.startupFolder, async (owner, mode) => {
+    if (mode === 'home' || mode === 'last') return savePreferences({startupFolder: {mode}});
+    if (mode !== 'custom') throw new Error('Invalid startup folder setting.');
+    const current = preferences().startupFolder;
+    const pick = await dialog.showOpenDialog(owner, {
+        title: 'Choose a startup folder',
+        defaultPath: current.mode === 'custom' ? current.path : app.getPath('home'),
+        properties: ['openDirectory'],
+    });
+    const path = pick.filePaths[0];
+    if (pick.canceled || !path) return preferences();
+    return savePreferences({startupFolder: {mode: 'custom', path}});
+});
 handle(channel.terminalPreference, async (owner, choose) => {
     if (choose === false) return savePreferences({terminal: null});
     if (choose !== true) throw new Error('Invalid terminal preference.');
@@ -300,7 +309,7 @@ handle(channel.remove, (owner, ids, mode) => {
     );
 });
 
-function openWindow() {
+function openWindow(showSettings = false) {
     const owner = new BrowserWindow({
         title: 'Bobr Files',
         width: 1020,
@@ -332,7 +341,10 @@ function openWindow() {
         {urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*']},
         (_details, callback) => callback({cancel: true}),
     );
-    owner.once('ready-to-show', () => owner.show());
+    owner.once('ready-to-show', () => {
+        owner.show();
+        if (showSettings) owner.webContents.send(channel.openSettings);
+    });
     owner.on('closed', () => {
         sizeRequest?.controller.abort();
         window = null;
@@ -344,7 +356,33 @@ function openWindow() {
 }
 
 const menu: MenuItemConstructorOptions[] = [
-    {role: 'appMenu'},
+    {
+        label: app.name,
+        submenu: [
+            {role: 'about'},
+            {type: 'separator'},
+            {
+                label: 'Settings…',
+                accelerator: 'Command+,',
+                click: () => {
+                    if (!window) {
+                        openWindow(true);
+                        return;
+                    }
+                    window.show();
+                    window.webContents.send(channel.openSettings);
+                },
+            },
+            {type: 'separator'},
+            {role: 'services'},
+            {type: 'separator'},
+            {role: 'hide'},
+            {role: 'hideOthers'},
+            {role: 'unhide'},
+            {type: 'separator'},
+            {role: 'quit'},
+        ],
+    },
     {role: 'editMenu'},
     {role: 'windowMenu'},
 ];

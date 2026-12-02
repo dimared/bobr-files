@@ -1,6 +1,6 @@
 import {
-    ArrowLeft, ArrowRight, ArrowRotateRight, ArrowUp, ChevronDown, ChevronRight, ChevronUp, Copy, Display, Ellipsis, Eye, EyeDashed, File,
-    FilePlus, FileText, Folder, FolderOpen, FolderPlus, HardDrive, House, Layers, Link, Magnifier, Pencil, Star, StarFill, Terminal, TrashBin, Tray,
+    ArrowDownToLine, ArrowLeft, ArrowRight, ArrowRotateRight, ArrowUp, ChevronDown, ChevronRight, ChevronUp, Copy, Display, Ellipsis, Eye, EyeDashed, File,
+    FilePlus, FileText, Folder, FolderOpen, FolderPlus, HardDrive, House, Layers, Link, Magnifier, Pencil, Star, StarFill, Terminal, TrashBin,
 } from '@gravity-ui/icons';
 import {Alert, Button, Dialog, Icon, Provider, Spin, TextInput} from '@gravity-ui/uikit';
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
@@ -37,7 +37,7 @@ const columns: {key: SortKey; label: string}[] = [
 const placeIcons: Record<PlaceId, {icon: typeof File; accent: string}> = {
     home: {icon: House, accent: 'lime'},
     desktop: {icon: Display, accent: 'plum'},
-    downloads: {icon: Tray, accent: 'mint'},
+    downloads: {icon: ArrowDownToLine, accent: 'mint'},
     documents: {icon: FileText, accent: 'amber'},
     trash: {icon: TrashBin, accent: 'rose'},
 };
@@ -171,7 +171,11 @@ function App() {
     const currentName = activePlace?.label ?? (path ? segments.at(-1)?.label : undefined) ?? 'Bobr Files';
 
     function applyListing(value: Listing, selectName?: string) {
-        if (value.path !== path) {setQuery(''); setSearchOpen(false);}
+        if (value.path !== path) {
+            localStorage.setItem('lastOpenedFolder', value.path);
+            setQuery('');
+            setSearchOpen(false);
+        }
         setBlockedTrash(false);
         setListing(value);
         setAddress(value.path);
@@ -263,6 +267,14 @@ function App() {
             const result = await api.copyPath([]);
             if (!result.ok) throw new Error(result.error);
             setStatus('Folder path copied');
+        }, false);
+    }
+
+    function openInTerminal(folderId?: string) {
+        if (!activeListing) return;
+        void perform(async () => {
+            const result = await api.openTerminal(activeListing.revision, folderId);
+            if (!result.ok) throw new Error(result.error);
         }, false);
     }
 
@@ -416,9 +428,16 @@ function App() {
 
     useEffect(() => {
         void perform(async () => {
-            const locations = await api.places();
+            const [locations, prefs] = await Promise.all([api.places(), api.preferences()]);
             if (locations.ok) setPlaces(locations.value);
-            const initial = await api.list();
+            const startup = prefs.ok ? prefs.value.startupFolder : undefined;
+            const target = startup?.mode === 'custom' ? startup.path :
+                startup?.mode === 'last' ? localStorage.getItem('lastOpenedFolder') ?? undefined : undefined;
+            let initial = await api.list(target);
+            if (target && !initial.ok) {
+                initial = await api.list();
+                if (initial.ok) setStatus('Startup folder unavailable. Opened Home.');
+            }
             if (!initial.ok) throw new Error(initial.error);
             applyListing(initial.value);
             const saved = await api.favorites();
@@ -505,14 +524,14 @@ function App() {
         };
     }, [menu]);
 
+    useLayoutEffect(() => api.onOpenSettings(() => {
+        setMenu(undefined);
+        setSettingsOpen(true);
+    }), []);
+
     useEffect(() => {
         function shortcuts(event: KeyboardEvent) {
             if (settingsOpen) return;
-            if (event.metaKey && event.key === ',' && !nameDialog && !menu) {
-                event.preventDefault();
-                setSettingsOpen(true);
-                return;
-            }
             if (event.key === 'Backspace' && !event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey &&
                 !event.repeat && !busy && !menu && !nameDialog && !selectedEntries.length && !isEditable(event.target)) {
                 const parent = activeListing?.parent ?? (blockedTrash ? places.find((place) => place.id === 'home')?.path : undefined);
@@ -740,7 +759,6 @@ function App() {
         }}>
             <header className="title-bar">
                 <span className="brand"><img src="./app-icon.png" alt="" width="20" height="20" />Bobr Files</span>
-                <Settings api={api} open={settingsOpen} setOpen={setSettingsOpen} />
             </header>
             <div className="workspace">
                 <nav className="places" aria-label="Places">
@@ -768,16 +786,19 @@ function App() {
                             </div>)}
                         </div>}
                     </div>
-                    {storage && usage !== undefined && (
-                        <div className="storage" aria-label="Current volume usage">
-                            <div className="storage-label"><Icon data={HardDrive} size={13} /><span>Volume used</span>
-                                <strong>{usage}%</strong></div>
-                            <progress value={usage} max={100} aria-label="Volume used" />
-                            <div className="storage-caption" title={`${fileSize(storage.used)} used of ${fileSize(storage.total)}`}>
-                                {fileSize(storage.used)} / {fileSize(storage.total)}
+                    <div className="sidebar-bottom">
+                        <Settings api={api} open={settingsOpen} setOpen={setSettingsOpen} />
+                        {storage && usage !== undefined && (
+                            <div className="storage" aria-label="Current volume usage">
+                                <div className="storage-label"><Icon data={HardDrive} size={13} /><span>Volume used</span>
+                                    <strong>{usage}%</strong></div>
+                                <progress value={usage} max={100} aria-label="Volume used" />
+                                <div className="storage-caption" title={`${fileSize(storage.used)} used of ${fileSize(storage.total)}`}>
+                                    {fileSize(storage.used)} / {fileSize(storage.total)}
+                                </div>
                             </div>
-                        </div>
-                    )}
+                        )}
+                    </div>
                 </nav>
                 <div className="content">
                     <form className="path-bar" onSubmit={(event) => {
@@ -838,6 +859,11 @@ function App() {
                             disabled={busy || !activeListing} title="Copy current folder path"
                             aria-label="Copy current folder path" onClick={copyFolderPath}>
                             <Icon data={Copy} size={15} />
+                        </Button>
+                        <Button type="button" size="m" view="flat" className="toolbar-button"
+                            disabled={busy || !activeListing} title="Open current folder in Terminal"
+                            aria-label="Open current folder in Terminal" onClick={() => openInTerminal()}>
+                            <Icon data={Terminal} size={15} />
                         </Button>
                         {favoriteButton(activeListing?.path)}
                     </form>
@@ -1062,11 +1088,7 @@ function App() {
                 </>}
                 <button role="menuitem" type="button" onClick={() => {
                     dismissMenu();
-                    if (!activeListing) return;
-                    void perform(async () => {
-                        const result = await api.openTerminal(activeListing.revision, menuFolder?.id);
-                        if (!result.ok) throw new Error(result.error);
-                    }, false);
+                    openInTerminal(menuFolder?.id);
                 }}><Icon data={Terminal} size={14} />Open in Terminal</button>
                 {!createInTrash && <>
                     <button role="menuitem" type="button" onClick={() => beginCreate('directory')}>
@@ -1090,7 +1112,7 @@ function App() {
                 </>}
             </div>}
 
-            <Dialog open={Boolean(nameDialog)} maxWidth="s" initialFocus={nameInput} returnFocus={browser}
+            <Dialog open={Boolean(nameDialog) && !settingsOpen} maxWidth="s" initialFocus={nameInput} returnFocus={browser}
                 aria-label={dialogTitle} disableOutsideClick={busy} disableEscapeKeyDown={busy}
                 onOpenChange={(open) => {if (!open && !busy) setNameDialog(undefined);}}>
                 <Dialog.Header caption={dialogTitle} />

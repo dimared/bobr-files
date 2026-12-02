@@ -3,11 +3,27 @@ import {contextBridge, ipcRenderer, webUtils} from 'electron';
 import {channel} from './api';
 import type {BobrApi} from './api';
 
+let settingsListener: (() => void) | undefined;
+let settingsRequested = false;
+
+ipcRenderer.on(channel.openSettings, () => {
+    if (settingsListener) settingsListener();
+    else settingsRequested = true;
+});
+
 const api: BobrApi = {
     preferences: () => ipcRenderer.invoke(channel.preferences),
     autoUpdates: (enabled) => ipcRenderer.invoke(channel.autoUpdates, enabled),
+    startupFolder: (mode) => ipcRenderer.invoke(channel.startupFolder, mode),
     terminalPreference: (choose) => ipcRenderer.invoke(channel.terminalPreference, choose),
-    updateToken: (token) => ipcRenderer.invoke(channel.updateToken, token),
+    onOpenSettings: (listener) => {
+        settingsListener = listener;
+        if (settingsRequested) {
+            settingsRequested = false;
+            listener();
+        }
+        return () => {settingsListener = undefined;};
+    },
     checkUpdates: () => ipcRenderer.invoke(channel.checkUpdates),
     viewRelease: () => ipcRenderer.invoke(channel.viewRelease),
     openTerminal: (revision, id) => ipcRenderer.invoke(channel.openTerminal, revision, id),

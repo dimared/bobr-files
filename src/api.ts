@@ -67,13 +67,15 @@ export function canShowLargePreview(entry: Entry): boolean {
             /\.(pdf|pptx|xlsx)$/i.test(entry.name));
 }
 
-export type Preferences = {autoUpdates: boolean; terminal: string | null; hasToken: boolean; version: string};
+export type StartupFolder = {mode: 'home' | 'last'} | {mode: 'custom'; path: string};
+export type Preferences = {autoUpdates: boolean; startupFolder: StartupFolder; terminal: string | null; version: string};
 export type UpdateInfo = {state: 'empty'} | {state: 'current' | 'available'; version: string};
 export type BobrApi = {
     preferences(): Promise<Result<Preferences>>;
     autoUpdates(enabled: boolean): Promise<Result<Preferences>>;
+    startupFolder(mode: StartupFolder['mode']): Promise<Result<Preferences>>;
     terminalPreference(choose: boolean): Promise<Result<Preferences>>;
-    updateToken(token: string): Promise<Result<Preferences>>;
+    onOpenSettings(listener: () => void): () => void;
     checkUpdates(): Promise<Result<UpdateInfo>>;
     viewRelease(): Promise<Result<void>>;
     openTerminal(revision: string, id?: string): Promise<Result<void>>;
@@ -99,8 +101,9 @@ export type BobrApi = {
 export const channel = {
     preferences: 'bobr:preferences',
     autoUpdates: 'bobr:autoUpdates',
+    startupFolder: 'bobr:startup-folder',
     terminalPreference: 'bobr:terminalPreference',
-    updateToken: 'bobr:updateToken',
+    openSettings: 'bobr:open-settings',
     checkUpdates: 'bobr:checkUpdates',
     viewRelease: 'bobr:viewRelease',
     openTerminal: 'bobr:openTerminal',

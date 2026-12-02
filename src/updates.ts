@@ -1,7 +1,6 @@
 import {app} from 'electron';
 
 import type {UpdateInfo} from './api';
-import {releaseToken} from './preferences';
 
 const repository = 'dimared/bobr-files';
 const endpoint = 'https://api.github.com/repos/' + repository;
@@ -9,15 +8,13 @@ export const releasesPage = 'https://github.com/' + repository + '/releases/late
 const stableTag = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
 export async function checkUpdates(): Promise<UpdateInfo> {
-    const token = releaseToken();
-    const headers: Record<string, string> = {Accept: 'application/vnd.github+json', 'User-Agent': 'Bobr-Files'};
-    if (token) headers.Authorization = 'Bearer ' + token;
+    const headers = {Accept: 'application/vnd.github+json', 'User-Agent': 'Bobr-Files'};
     const options = {headers, redirect: 'error' as const, signal: AbortSignal.timeout(15000)};
     const response = await fetch(endpoint + '/releases/latest', options);
     if (response.status === 404) {
         const repo = await fetch(endpoint, options);
         if (repo.ok) return {state: 'empty'};
-        throw new Error('Cannot access the release repository. For private releases, save a GitHub token with Contents read access.');
+        throw new Error('GitHub releases are unavailable.');
     }
     if (!response.ok) throw new Error('GitHub update check failed (HTTP ' + response.status + ').');
     const data = await response.json();

@@ -9,14 +9,27 @@ const minList = 302;
 export function PreviewSplit({children, preview}: {children: ReactNode; preview: ReactNode}) {
     const box = useRef<HTMLDivElement>(null);
     const grabOffset = useRef(0);
+    const resizedPane = useRef<number | null>(null);
     const [width, setWidth] = useState(0);
-    const [share, setShare] = useState(() => {
-        const saved = Number(localStorage.getItem('previewShare'));
-        return saved > 0 && saved < 1 ? saved : initialShare;
-    });
+    const [share, setShare] = useState(initialShare);
+
     useLayoutEffect(() => {
         const element = box.current!;
-        const measure = () => setWidth(element.clientWidth);
+        let measured = false;
+        const measure = () => {
+            const available = element.clientWidth;
+            if (!measured && available > 0) {
+                measured = true;
+                const savedWidth = Number(localStorage.getItem('previewWidth'));
+                const savedShare = Number(localStorage.getItem('previewShare'));
+                if (Number.isFinite(savedWidth) && savedWidth >= minPane) {
+                    setShare(savedWidth / available);
+                } else if (savedShare > 0 && savedShare < 1) {
+                    setShare(savedShare);
+                }
+            }
+            setWidth(available);
+        };
         const observer = new ResizeObserver(measure);
         observer.observe(element);
         measure();
@@ -27,9 +40,16 @@ export function PreviewSplit({children, preview}: {children: ReactNode; preview:
     const clamp = (value: number) => Math.max(minPane, Math.min(maximum, value));
     const pane = Math.round(clamp(width * share));
     function resize(pixels: number) {
-        if (width > 0) setShare(clamp(pixels) / width);
+        if (width <= 0) return;
+        resizedPane.current = Math.round(clamp(pixels));
+        setShare(resizedPane.current / width);
     }
-    function save() { localStorage.setItem('previewShare', String(share)); }
+
+    function save() {
+        if (resizedPane.current === null) return;
+        localStorage.setItem('previewWidth', String(resizedPane.current));
+        resizedPane.current = null;
+    }
 
     return <div className="browser-split" ref={box}
         style={{gridTemplateColumns: preview ? `minmax(0,1fr) ${handleWidth}px ${pane}px` : 'minmax(0,1fr)'}}>
@@ -58,7 +78,8 @@ export function PreviewSplit({children, preview}: {children: ReactNode; preview:
                     else if (event.key === 'End') resize(maximum);
                     else return;
                     event.preventDefault();
-                }} onKeyUp={save} />
+                    save();
+                }} />
             {preview}
         </>}
     </div>;
