@@ -45,6 +45,8 @@ Open **Settings** at the bottom of the sidebar, choose **Bobr Files → Settings
 
 The **Build macOS app** workflow builds both architectures for pull requests, pushes to master, and manual runs. To publish, update the version in package.json and package-lock.json and push a matching stable tag, for example `v0.13.0`. After both builds pass, the workflow publishes two ZIPs and SHA256SUMS on the tagged GitHub Release. Each ZIP contains the signed .app bundle with its executable permissions and framework symlinks.
 
+To retry publication for an existing tag, choose **Run workflow** in GitHub Actions and enter that tag in `release_tag`.
+
 ## Navigation and files
 
 - **⌘[** and **⌘]** go back and forward in folder history, **⌘↑** goes to the parent, and **⌘R** refreshes.
