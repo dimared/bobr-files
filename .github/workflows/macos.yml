@@ -1,0 +1,86 @@
+name: Build macOS app
+
+on:
+  push:
+    branches: [master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: macOS ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    env:
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Validate architecture and release version
+        run: |
+          test "$(node -p 'process.arch')" = "$ARCH"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+          fi
+      - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - run: npm run package:mac
+      - name: Archive the signed app bundle
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          mkdir -p packages
+          ditto -c -k --sequesterRsrc --keepParent "release/Bobr Files-darwin-$ARCH/Bobr Files.app" "packages/Bobr-Files-$VERSION-macOS-$ARCH.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macOS-${{ matrix.arch }}
+          path: packages/*.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Publish GitHub release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release-${{ github.ref }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: macOS-*
+          path: packages
+          merge-multiple: true
+      - name: Publish both architectures with checksums
+        working-directory: packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          files=("Bobr-Files-$version-macOS-arm64.zip" "Bobr-Files-$version-macOS-x64.zip")
+          sha256sum "${files[@]}" > SHA256SUMS
+          if existing=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq '.isDraft'); then
+            if [[ "$existing" == false ]]; then exit 0; fi
+          else
+            gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Bobr Files $version" --generate-notes
+          fi
+          gh release upload "$GITHUB_REF_NAME" "${files[@]}" SHA256SUMS --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false
