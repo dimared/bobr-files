@@ -1,6 +1,6 @@
 {
   "name": "bobr-files",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "private": true,
   "description": "A compact local file manager for macOS",
   "main": "dist/electron/main.cjs",

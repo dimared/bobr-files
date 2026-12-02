@@ -61,3 +61,7 @@ The **Build macOS app** workflow builds both architectures for pull requests, pu
 - Right-click for Rename, Move to Trash, and Delete Permanently. Permanent deletion requires confirmation. If macOS restricts access to Trash, Bobr Files offers to open it in Finder.
 
 Bobr Files does not request Full Disk Access. All file operations are local and respect macOS permissions.
+
+## Licenses
+
+Bobr Files is distributed under the [MIT License](./LICENSE). The app bundle includes third-party license texts and notices under `Contents/Resources/Licenses`. See [FFmpeg source references](./licenses/FFMPEG.md) for the version included with Electron.
