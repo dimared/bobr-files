@@ -158,7 +158,6 @@ button:disabled { cursor: default; }
 }
 
 .toolbar-button { flex: 0 0 auto; }
-.copy-folder-path { flex: 0 0 auto; }
 .path-bar .favorite-star { --g-button-height: 28px; }
 
 .address-shell {

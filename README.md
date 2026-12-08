@@ -49,9 +49,10 @@ To retry publication for an existing tag, choose **Run workflow** in GitHub Acti
 
 ## Navigation and files
 
+- Closing the last window keeps Bobr Files running. Click the Dock icon to open a new window, or press **⌘Q** to quit.
 - **⌘[** and **⌘]** go back and forward in folder history, **⌘↑** goes to the parent, and **⌘R** refreshes.
 - Click a breadcrumb to navigate or click empty space in the path bar to edit it. **⌘L** also selects the editable path. Click outside to discard an unsubmitted edit.
-- **Copy Path** beside the address bar copies the current folder path. **Copy Path / Copy Paths** in the footer copies the selected items.
+- **Copy Path** beside the address bar copies the selected item’s path, or the current folder path when the selection is empty. The button is disabled for multiple selections.
 - **⌘F** filters the current folder by name as you type. Press **Esc** to clear and close it.
 - Click the full column header to sort. **Group by Type** groups files by their displayed type.
 - **⌘-click** toggles individual rows, **Shift-click** selects a range, and **⌘A** selects all rows. **⌘⇧C** copies the selection's paths or the current folder path.

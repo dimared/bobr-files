@@ -166,6 +166,7 @@ function App() {
     const selectionSummary = (selectedEntries.length === 1 ? selected?.name :
         `${count.format(selectedEntries.length)} selected`) + (fileTotal ? ' · ' + fileTotal : '');
     const selectionIsActionable = selectedEntries.every((entry) => entry.actionable);
+    const copyPathLabel = selected ? 'Copy selected item path' : 'Copy current folder path';
     const segments = useMemo(() => pathSegments(path ?? '/'), [path]);
     const activePlace = places.find((place) => place.path === path);
     const currentName = activePlace?.label ?? (path ? segments.at(-1)?.label : undefined) ?? 'Bobr Files';
@@ -257,16 +258,8 @@ function App() {
         void perform(async () => {
             const result = await api.copyPath(selectedEntries.map(({id}) => id));
             if (!result.ok) throw new Error(result.error);
-            setStatus(selectedEntries.length > 1 ? `${selectedEntries.length} paths copied` : 'Path copied');
-        }, false);
-    }
-
-    function copyFolderPath() {
-        if (!activeListing) return;
-        void perform(async () => {
-            const result = await api.copyPath([]);
-            if (!result.ok) throw new Error(result.error);
-            setStatus('Folder path copied');
+            setStatus(selectedEntries.length > 1 ? `${selectedEntries.length} paths copied` :
+                selectedEntries.length === 1 ? 'Path copied' : 'Folder path copied');
         }, false);
     }
 
@@ -855,9 +848,9 @@ function App() {
                                     title="Edit path (⌘L)" aria-label="Edit path" onClick={editPath}><kbd>⌘L</kbd></button>
                             </div>
                         )}
-                        <Button type="button" size="m" view="flat" className="copy-folder-path"
-                            disabled={busy || !activeListing} title="Copy current folder path"
-                            aria-label="Copy current folder path" onClick={copyFolderPath}>
+                        <Button type="button" size="m" view="flat" className="toolbar-button"
+                            disabled={busy || !activeListing || !selectionIsActionable || selectedEntries.length > 1}
+                            title={copyPathLabel} aria-label={copyPathLabel} onClick={copyPath}>
                             <Icon data={Copy} size={15} />
                         </Button>
                         <Button type="button" size="m" view="flat" className="toolbar-button"
@@ -1049,10 +1042,6 @@ function App() {
                                 : '')}</span>
                         </div>
                         <div className="footer-actions">
-                            <Button size="s" view="flat" disabled={busy || !activeListing || !selectionIsActionable}
-                                title="Copy Path (⌘⇧C)" onClick={copyPath}>
-                                <Icon data={Copy} size={14} />{selectedEntries.length > 1 ? 'Copy Paths' : 'Copy Path'}
-                            </Button>
                             {previewEntry?.kind === 'directory' && previewEntry.actionable && activeListing &&
                                 favoriteButton(activeListing.path.replace(/\/$/, '') + '/' + previewEntry.name)}
                             <Button size="s" view="flat" disabled={busy || !selected || !selectionIsActionable || inTrash}

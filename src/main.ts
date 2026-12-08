@@ -387,6 +387,10 @@ const menu: MenuItemConstructorOptions[] = [
     {role: 'windowMenu'},
 ];
 
+app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+});
+
 void app.whenReady().then(() => {
     nativeTheme.themeSource = 'dark';
     Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
