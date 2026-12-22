@@ -16,7 +16,7 @@ Release builds are ad-hoc signed. If macOS says it can’t verify the developer,
 
 ### Build and install from source
 
-On a Mac, install Git and a current Node.js 22.x or 24.x with npm. Then run:
+On a Mac, install the Xcode Command Line Tools, Git, and a current Node.js 22.x or 24.x with npm. Then run:
 
 ```sh
 git clone https://github.com/dimared/bobr-files.git
@@ -50,6 +50,8 @@ To retry publication for an existing tag, choose **Run workflow** in GitHub Acti
 ## Navigation and files
 
 - Closing the last window keeps Bobr Files running. Click the Dock icon to open a new window, or press **⌘Q** to quit.
+- Click **New Tab** beside the address bar or press **⌘T** to open a new macOS tab and **⌘W** closes it. Each tab has its own folder, selection and navigation history.
+- To connect to a network folder, enter `smb://server` or `smb://server/share` in the address bar. Complete any sign-in and share selection in the macOS dialog. Bobr Files opens the mounted share. All mounted drives and network shares are available under **Volumes**.
 - **⌘[** and **⌘]** go back and forward in folder history, **⌘↑** goes to the parent, and **⌘R** refreshes.
 - Click a breadcrumb to navigate or click empty space in the path bar to edit it. **⌘L** also selects the editable path. Click outside to discard an unsubmitted edit.
 - **Copy Path** beside the address bar copies the selected item’s path, or the current folder path when the selection is empty. The button is disabled for multiple selections.

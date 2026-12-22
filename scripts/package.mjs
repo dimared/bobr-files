@@ -52,8 +52,9 @@ try {
             NSDesktopFolderUsageDescription: 'Bobr Files shows the files in Desktop when you open it.',
             NSDocumentsFolderUsageDescription: 'Bobr Files shows the files in Documents when you open it.',
             NSDownloadsFolderUsageDescription: 'Bobr Files shows the files in Downloads when you open it.',
+            NSLocalNetworkUsageDescription: 'Bobr Files connects to SMB servers when you open a network address.',
         },
-        asar: true,
+        asar: {unpack: '**/mount-smb'},
         extraResource: [licenseDir],
         afterCopyExtraResources: [async ({buildPath}) => {
             const resources = join(buildPath, appName + '.app', 'Contents', 'Resources', 'Licenses');

@@ -14,6 +14,7 @@ export type Listing = {
     revision: string;
     path: string;
     parent: string | null;
+    smbVolume?: {path: string; label: string};
     entries: Entry[];
     storage: {used: number; total: number} | null;
 };
@@ -28,9 +29,13 @@ export type PreviewContent = {id: string} & (
     {kind: 'text'; text: string; truncated: boolean} |
     {kind: 'unavailable'}
 );
-export type PlaceId = 'home' | 'desktop' | 'downloads' | 'documents' | 'trash';
+export type PlaceId = 'home' | 'desktop' | 'downloads' | 'documents' | 'trash' | 'volumes';
 export type Place = {id: PlaceId; path: string; label: string};
 export type Result<T> = {ok: true; value: T} | {ok: false; error: string};
+
+export function isSmbAddress(value: string): boolean {
+    return /^\s*smb:/i.test(value);
+}
 
 export function isPreviewableName(name: string): boolean {
     return /\.(avif|bmp|gif|heic|heif|jpe?g|m4v|mov|mp4|png|svg|tiff?|webm|webp)$/i.test(name);
@@ -72,6 +77,7 @@ export type Preferences = {autoUpdates: boolean; startupFolder: StartupFolder; t
 export type UpdateInfo = {state: 'empty'} | {state: 'current' | 'available'; version: string};
 export type BobrApi = {
     preferences(): Promise<Result<Preferences>>;
+    onPreferencesChanged(listener: (preferences: Preferences) => void): () => void;
     autoUpdates(enabled: boolean): Promise<Result<Preferences>>;
     startupFolder(mode: StartupFolder['mode']): Promise<Result<Preferences>>;
     terminalPreference(choose: boolean): Promise<Result<Preferences>>;
@@ -81,8 +87,11 @@ export type BobrApi = {
     openTerminal(revision: string, id?: string): Promise<Result<void>>;
     places(): Promise<Result<Place[]>>;
     favorites(): Promise<Result<string[]>>;
+    onFavoritesChanged(listener: (favorites: string[]) => void): () => void;
     setFavorite(path: string, enabled: boolean): Promise<Result<string[]>>;
     suggest(input: string, showHidden: boolean): Promise<Result<string[]>>;
+    newTab(): Promise<Result<void>>;
+    connectSmb(address: string): Promise<Result<Listing | null>>;
     list(path?: string): Promise<Result<Listing>>;
     open(id: string): Promise<Result<Listing | null>>;
     openTrashInFinder(): Promise<Result<void>>;
@@ -100,6 +109,7 @@ export type BobrApi = {
 
 export const channel = {
     preferences: 'bobr:preferences',
+    preferencesChanged: 'bobr:preferences-changed',
     autoUpdates: 'bobr:autoUpdates',
     startupFolder: 'bobr:startup-folder',
     terminalPreference: 'bobr:terminalPreference',
@@ -109,8 +119,11 @@ export const channel = {
     openTerminal: 'bobr:openTerminal',
     places: 'bobr:places',
     favorites: 'bobr:favorites',
+    favoritesChanged: 'bobr:favorites-changed',
     setFavorite: 'bobr:set-favorite',
     suggest: 'bobr:suggest',
+    newTab: 'bobr:new-tab',
+    connectSmb: 'bobr:connect-smb',
     list: 'bobr:list',
     open: 'bobr:open',
     openTrashInFinder: 'bobr:open-trash-in-finder',

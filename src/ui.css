@@ -46,26 +46,6 @@ button { color: inherit; }
 button:focus-visible { outline: 2px solid var(--lime); outline-offset: -2px; }
 button:disabled { cursor: default; }
 
-.title-bar {
-    display: grid;
-    height: 43px;
-    flex: 0 0 43px;
-    place-items: center;
-    border-bottom: 1px solid var(--line);
-    -webkit-app-region: drag;
-    user-select: none;
-}
-
-.brand {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    font-size: 12px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-}
-
-.brand svg { color: var(--lime); }
 .workspace { display: flex; flex: 1; min-height: 0; }
 
 .places {

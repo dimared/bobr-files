@@ -1,11 +1,11 @@
 {
   "name": "bobr-files",
-  "version": "0.13.1",
+  "version": "0.14.0",
   "private": true,
   "description": "A compact local file manager for macOS",
   "main": "dist/electron/main.cjs",
   "scripts": {
-    "build": "tsc --noEmit && vite build && esbuild src/main.ts src/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=dist/electron --out-extension:.js=.cjs",
+    "build": "tsc --noEmit && vite build && esbuild src/main.ts src/preload.ts --bundle --platform=node --format=cjs --external:electron --outdir=dist/electron --out-extension:.js=.cjs && xcrun clang -mmacosx-version-min=13.0 -fobjc-arc -framework Foundation -framework NetFS native/mount-smb.m -o dist/electron/mount-smb",
     "start": "electron .",
     "package:mac": "npm run build && node scripts/package.mjs"
   },

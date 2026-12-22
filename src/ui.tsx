@@ -1,12 +1,13 @@
 import {
     ArrowDownToLine, ArrowLeft, ArrowRight, ArrowRotateRight, ArrowUp, ChevronDown, ChevronRight, ChevronUp, Copy, Display, Ellipsis, Eye, EyeDashed, File,
-    FilePlus, FileText, Folder, FolderOpen, FolderPlus, HardDrive, House, Layers, Link, Magnifier, Pencil, Star, StarFill, Terminal, TrashBin,
+    FilePlus, FileText, Folder, FolderOpen, FolderPlus, HardDrive, House, Layers, Link, Magnifier, Pencil, Plus, Star, StarFill, Terminal, TrashBin,
 } from '@gravity-ui/icons';
 import {Alert, Button, Dialog, Icon, Provider, Spin, TextInput} from '@gravity-ui/uikit';
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import type {DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 
+import {isSmbAddress} from './api';
 import type {BatchResult, CreateKind, Entry, BobrApi, Listing, Place, PlaceId, RemoveMode, Result} from './api';
 import {fileRows, fileSize, pathSegments} from './file-view';
 import type {Sort, SortKey} from './file-view';
@@ -40,6 +41,7 @@ const placeIcons: Record<PlaceId, {icon: typeof File; accent: string}> = {
     downloads: {icon: ArrowDownToLine, accent: 'mint'},
     documents: {icon: FileText, accent: 'amber'},
     trash: {icon: TrashBin, accent: 'rose'},
+    volumes: {icon: HardDrive, accent: 'mint'},
 };
 const count = new Intl.NumberFormat('en');
 const date = new Intl.DateTimeFormat('en-GB', {
@@ -169,7 +171,9 @@ function App() {
     const copyPathLabel = selected ? 'Copy selected item path' : 'Copy current folder path';
     const segments = useMemo(() => pathSegments(path ?? '/'), [path]);
     const activePlace = places.find((place) => place.path === path);
-    const currentName = activePlace?.label ?? (path ? segments.at(-1)?.label : undefined) ?? 'Bobr Files';
+    const smbVolume = activeListing?.smbVolume;
+    const volumeName = smbVolume && smbVolume.path === path ? smbVolume.label : undefined;
+    const currentName = activePlace?.label ?? volumeName ?? (path ? segments.at(-1)?.label : undefined) ?? 'Bobr Files';
 
     function applyListing(value: Listing, selectName?: string) {
         if (value.path !== path) {
@@ -241,6 +245,10 @@ function App() {
     }
 
     function goTo(target: string) {
+        if (isSmbAddress(target)) {
+            navigate(() => api.connectSmb(target), {focus: true});
+            return;
+        }
         navigate(() => api.list(target), {focus: true, trash: target === trashPath});
     }
 
@@ -261,6 +269,15 @@ function App() {
             setStatus(selectedEntries.length > 1 ? `${selectedEntries.length} paths copied` :
                 selectedEntries.length === 1 ? 'Path copied' : 'Folder path copied');
         }, false);
+    }
+
+    async function openTab() {
+        try {
+            const result = await api.newTab();
+            if (!result.ok) setError(result.error);
+        } catch (failure) {
+            setError(failureMessage(failure));
+        }
     }
 
     function openInTerminal(folderId?: string) {
@@ -517,6 +534,8 @@ function App() {
         };
     }, [menu]);
 
+    useEffect(() => api.onFavoritesChanged(setFavorites), []);
+
     useLayoutEffect(() => api.onOpenSettings(() => {
         setMenu(undefined);
         setSettingsOpen(true);
@@ -750,9 +769,6 @@ function App() {
                 setDropTarget(undefined);
             }
         }}>
-            <header className="title-bar">
-                <span className="brand"><img src="./app-icon.png" alt="" width="20" height="20" />Bobr Files</span>
-            </header>
             <div className="workspace">
                 <nav className="places" aria-label="Places">
                     <div className="places-scroll">
@@ -838,7 +854,8 @@ function App() {
                                                 disabled={busy} title={segment.path}
                                                 onClick={() => goTo(segment.path)}>
                                                 {index === 0 && <Icon data={HardDrive} size={13} />}
-                                                {index > 0 && (segment.path === trashPath ? 'Trash' : segment.label)}
+                                                {index > 0 && (segment.path === trashPath ? 'Trash' :
+                                                    segment.path === smbVolume?.path ? smbVolume.label : segment.label)}
                                                 {index === 0 && <span className="visually-hidden">Root</span>}
                                             </button>
                                         </span>
@@ -859,12 +876,16 @@ function App() {
                             <Icon data={Terminal} size={15} />
                         </Button>
                         {favoriteButton(activeListing?.path)}
+                        <Button type="button" size="m" view="flat" className="toolbar-button"
+                            title="New Tab (⌘T)" aria-label="New Tab" onClick={() => void openTab()}>
+                            <Icon data={Plus} size={16} />
+                        </Button>
                     </form>
 
                     <div className={'folder-heading' + (searchOpen ? ' searching' : '')}>
                         <div className="folder-name">
                             <span className="folder-badge accent-amber"><Icon data={inTrash ? TrashBin : FolderOpen} size={17} /></span>
-                            <h1 title={currentName}>{currentName}</h1>
+                            <h1 title={volumeName ? path : currentName}>{currentName}</h1>
                         </div>
                         {searchOpen ? <div className="folder-search" id="folder-search" role="search" aria-label="Find in this folder"
                             onBlur={(event) => {

@@ -21,6 +21,7 @@ export function Settings({api, open, setOpen}: Props) {
     }, []);
 
     useEffect(() => {void change(api.preferences());}, [api, change]);
+    useEffect(() => api.onPreferencesChanged(setPrefs), [api]);
 
     const check = useCallback(async () => {
         const id = ++request.current;

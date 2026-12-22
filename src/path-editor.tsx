@@ -43,7 +43,7 @@ export function PathEditor({api, address, busy, showHidden, input, onChange, onG
     }
 
     return <>
-        <TextInput size="m" className="path-input" placeholder="/path/to/folder"
+        <TextInput size="m" className="path-input" placeholder="/path/to/folder or smb://server"
             controlRef={input} controlProps={{role: 'combobox', 'aria-label': 'Folder path',
                 'aria-autocomplete': 'list', 'aria-expanded': choices.length > 0,
                 'aria-controls': choices.length ? 'path-options' : undefined,

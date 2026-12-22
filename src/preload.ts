@@ -11,8 +11,15 @@ ipcRenderer.on(channel.openSettings, () => {
     else settingsRequested = true;
 });
 
+function listen<T>(name: string, listener: (value: T) => void): () => void {
+    const receive = (_event: unknown, value: T) => listener(value);
+    ipcRenderer.on(name, receive);
+    return () => {ipcRenderer.removeListener(name, receive);};
+}
+
 const api: BobrApi = {
     preferences: () => ipcRenderer.invoke(channel.preferences),
+    onPreferencesChanged: (listener) => listen(channel.preferencesChanged, listener),
     autoUpdates: (enabled) => ipcRenderer.invoke(channel.autoUpdates, enabled),
     startupFolder: (mode) => ipcRenderer.invoke(channel.startupFolder, mode),
     terminalPreference: (choose) => ipcRenderer.invoke(channel.terminalPreference, choose),
@@ -29,8 +36,11 @@ const api: BobrApi = {
     openTerminal: (revision, id) => ipcRenderer.invoke(channel.openTerminal, revision, id),
     places: () => ipcRenderer.invoke(channel.places),
     favorites: () => ipcRenderer.invoke(channel.favorites),
+    onFavoritesChanged: (listener) => listen(channel.favoritesChanged, listener),
     setFavorite: (path, enabled) => ipcRenderer.invoke(channel.setFavorite, path, enabled),
     suggest: (input, showHidden) => ipcRenderer.invoke(channel.suggest, input, showHidden),
+    newTab: () => ipcRenderer.invoke(channel.newTab),
+    connectSmb: (address) => ipcRenderer.invoke(channel.connectSmb, address),
     list: (path) => ipcRenderer.invoke(channel.list, path),
     open: (id) => ipcRenderer.invoke(channel.open, id),
     openTrashInFinder: () => ipcRenderer.invoke(channel.openTrashInFinder),

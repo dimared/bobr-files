@@ -8,24 +8,31 @@ import {promisify} from 'node:util';
 import {app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell} from 'electron';
 import type {IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions} from 'electron';
 
-import {channel} from './api';
-import type {Place, PreviewContent, Result, Thumbnail} from './api';
+import {channel, isSmbAddress} from './api';
+import type {Listing, Place, PreviewContent, Result, Thumbnail} from './api';
 import {Files, removePermanently} from './files';
 import {preferences, savePreferences} from './preferences';
+import {connectSmb, smbVolumeLabel} from './smb';
 import {openTerminal} from './terminal';
 import {checkUpdates, releasesPage} from './updates';
 
 const indexPath = join(__dirname, '../ui/index.html');
 const indexUrl = pathToFileURL(indexPath).href;
-const files = new Files();
 const run = promisify(execFile);
 const trashPath = () => join(app.getPath('home'), '.Trash');
-let window: BrowserWindow | null = null;
-let pending = false;
-let thumbnailBatchPending = false;
-let nativePreview: Promise<Thumbnail> | undefined;
-let sizeRequest: {id: string; controller: AbortController} | undefined;
-let previewRequest: AbortController | undefined;
+type FileWindow = {
+    owner: BrowserWindow;
+    files: Files;
+    pending: boolean;
+    lifetime: AbortController;
+    thumbnailBatchPending?: boolean;
+    nativePreview?: Promise<Thumbnail>;
+    sizeRequest?: {id: string; controller: AbortController};
+    previewRequest?: AbortController;
+};
+
+const fileWindows = new Map<number, FileWindow>();
+let favoriteWrites: Promise<unknown> = Promise.resolve();
 
 function errorMessage(error: unknown): string {
     const code = (error as {code?: string} | null)?.code;
@@ -36,11 +43,12 @@ function errorMessage(error: unknown): string {
     return error instanceof Error ? error.message : 'The action could not be completed.';
 }
 
-function senderWindow(event: IpcMainInvokeEvent | IpcMainEvent): BrowserWindow | null {
-    const owner = window;
+function senderWindow(event: IpcMainInvokeEvent | IpcMainEvent): FileWindow | undefined {
+    const window = fileWindows.get(event.sender.id);
     const frame = event.senderFrame;
-    return owner && event.sender === owner.webContents && frame && !frame.parent && frame.url === indexUrl
-        ? owner : null;
+    if (window?.owner.webContents === event.sender && frame && !frame.parent && frame.url === indexUrl) {
+        return window;
+    }
 }
 
 function stringList(value: unknown, max: number, allowEmpty = false): string[] {
@@ -51,31 +59,43 @@ function stringList(value: unknown, max: number, allowEmpty = false): string[] {
     return [...new Set(value as string[])];
 }
 
-function handle<T>(name: string, operation: (owner: BrowserWindow, ...args: unknown[]) => Promise<T> | T, exclusive = true) {
+function handle<T>(name: string, operation: (window: FileWindow, ...args: unknown[]) => Promise<T> | T, exclusive = true) {
     ipcMain.handle(name, async (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<Result<T>> => {
-        const owner = senderWindow(event);
-        if (!owner) return {ok: false, error: 'This action is unavailable.'};
-        if (exclusive && pending) return {ok: false, error: 'Wait for the current action to finish.'};
-        if (exclusive) pending = true;
+        const window = senderWindow(event);
+        if (!window) return {ok: false, error: 'This action is unavailable.'};
+        if (exclusive && window.pending) return {ok: false, error: 'Wait for the current action to finish.'};
+        if (exclusive) window.pending = true;
         try {
-            return {ok: true, value: await operation(owner, ...args)};
+            return {ok: true, value: await operation(window, ...args)};
         } catch (error) {
             return {ok: false, error: errorMessage(error)};
         } finally {
-            if (exclusive) pending = false;
+            if (exclusive) window.pending = false;
         }
     });
+}
+
+function broadcast(name: string, value: unknown) {
+    for (const {owner} of fileWindows.values()) {
+        if (!owner.isDestroyed()) owner.webContents.send(name, value);
+    }
+}
+
+function updatePreferences(change: Parameters<typeof savePreferences>[0]) {
+    const updated = savePreferences(change);
+    broadcast(channel.preferencesChanged, updated);
+    return updated;
 }
 
 handle(channel.preferences, preferences, false);
 handle(channel.autoUpdates, (_owner, enabled) => {
     if (typeof enabled !== 'boolean') throw new Error('Invalid setting.');
-    return savePreferences({autoUpdates: enabled});
+    return updatePreferences({autoUpdates: enabled});
 }, false);
 handle(channel.checkUpdates, checkUpdates, false);
 handle(channel.viewRelease, () => shell.openExternal(releasesPage), false);
-handle(channel.startupFolder, async (owner, mode) => {
-    if (mode === 'home' || mode === 'last') return savePreferences({startupFolder: {mode}});
+handle(channel.startupFolder, async ({owner}, mode) => {
+    if (mode === 'home' || mode === 'last') return updatePreferences({startupFolder: {mode}});
     if (mode !== 'custom') throw new Error('Invalid startup folder setting.');
     const current = preferences().startupFolder;
     const pick = await dialog.showOpenDialog(owner, {
@@ -85,10 +105,10 @@ handle(channel.startupFolder, async (owner, mode) => {
     });
     const path = pick.filePaths[0];
     if (pick.canceled || !path) return preferences();
-    return savePreferences({startupFolder: {mode: 'custom', path}});
+    return updatePreferences({startupFolder: {mode: 'custom', path}});
 });
-handle(channel.terminalPreference, async (owner, choose) => {
-    if (choose === false) return savePreferences({terminal: null});
+handle(channel.terminalPreference, async ({owner}, choose) => {
+    if (choose === false) return updatePreferences({terminal: null});
     if (choose !== true) throw new Error('Invalid terminal preference.');
     const pick = await dialog.showOpenDialog(owner, {
         title: 'Choose a terminal application', defaultPath: '/Applications',
@@ -97,9 +117,9 @@ handle(channel.terminalPreference, async (owner, choose) => {
     if (pick.canceled) return preferences();
     const terminal = pick.filePaths[0];
     if (!isAbsolute(terminal) || !terminal.endsWith('.app')) throw new Error('Choose a macOS application.');
-    return savePreferences({terminal});
+    return updatePreferences({terminal});
 });
-handle(channel.openTerminal, async (_owner, revision, id) => {
+handle(channel.openTerminal, async ({files}, revision, id) => {
     if (typeof revision !== 'string' || (id !== undefined && typeof id !== 'string')) throw new Error('Invalid folder.');
     await openTerminal(await files.terminalDirectory(revision, id), preferences().terminal);
 });
@@ -112,6 +132,7 @@ handle<Place[]>(channel.places, () => {
         {id: 'downloads', label: 'Downloads', path: app.getPath('downloads')},
         {id: 'documents', label: 'Documents', path: app.getPath('documents')},
         {id: 'trash', label: 'Trash', path: trashPath()},
+        {id: 'volumes', label: 'Volumes', path: '/Volumes'},
     ];
 });
 
@@ -133,40 +154,61 @@ async function readFavorites(file = favoritesFile()): Promise<string[]> {
 }
 
 handle(channel.favorites, () => readFavorites());
-handle(channel.setFavorite, async (_owner, path, enabled) => {
+handle(channel.setFavorite, (_window, path, enabled) => {
     if (typeof path !== 'string' || !isAbsolute(path) || path.includes('\0') || typeof enabled !== 'boolean') {
         throw new Error('Invalid favorite folder.');
     }
-    const saved = await readFavorites();
-    if (saved.includes(path) === enabled) return saved;
-    if (enabled && !(await stat(path)).isDirectory()) throw new Error('Choose a folder to add to Favorites.');
-    const next = enabled ? [...saved, path] : saved.filter((item) => item !== path);
-    const file = favoritesFile();
-    await mkdir(dirname(file), {recursive: true});
-    const temp = file + '.' + randomUUID();
-    try {
-        await writeFile(temp, JSON.stringify(next), {mode: 0o600, flag: 'wx'});
-        await rename(temp, file);
-    } finally {
-        await unlink(temp).catch(() => {});
-    }
-    return next;
+    const write = favoriteWrites.then(async () => {
+        const saved = await readFavorites();
+        if (saved.includes(path) === enabled) return saved;
+        if (enabled && !(await stat(path)).isDirectory()) throw new Error('Choose a folder to add to Favorites.');
+        const next = enabled ? [...saved, path] : saved.filter((item) => item !== path);
+        const file = favoritesFile();
+        await mkdir(dirname(file), {recursive: true});
+        const temp = file + '.' + randomUUID();
+        try {
+            await writeFile(temp, JSON.stringify(next), {mode: 0o600, flag: 'wx'});
+            await rename(temp, file);
+        } finally {
+            await unlink(temp).catch(() => {});
+        }
+        broadcast(channel.favoritesChanged, next);
+        return next;
+    });
+    favoriteWrites = write.catch(() => {});
+    return write;
 });
 
-handle(channel.suggest, (_owner, input, showHidden) => {
+handle(channel.suggest, ({files}, input, showHidden) => {
     if (typeof input !== 'string' || typeof showHidden !== 'boolean') throw new Error('Invalid folder path.');
-    return files.suggest(input, showHidden);
+    return isSmbAddress(input) ? [] : files.suggest(input, showHidden);
 }, false);
 
-handle(channel.list, (_owner, path) => {
+async function showListing(owner: BrowserWindow, listing: Listing): Promise<Listing> {
+    const smbVolume = await smbVolumeLabel(listing.path);
+    const volumeLabel = smbVolume?.path === listing.path ? smbVolume.label : undefined;
+    if (!owner.isDestroyed()) owner.setTitle(volumeLabel ?? (basename(listing.path) || listing.path));
+    return smbVolume ? {...listing, smbVolume} : listing;
+}
+
+handle(channel.newTab, ({owner}) => openWindow(false, owner), false);
+
+handle(channel.list, async ({owner, files}, path) => {
     if (path !== undefined && typeof path !== 'string') throw new Error('Invalid folder path.');
-    return files.list(path);
+    return showListing(owner, await files.list(path));
 });
 
-handle(channel.open, async (_owner, id) => {
+handle(channel.connectSmb, async ({owner, files, lifetime}, address) => {
+    if (typeof address !== 'string' || address.length > 4096) throw new Error('Invalid SMB address.');
+    const path = await connectSmb(address.trim(), lifetime.signal);
+    if (!path || lifetime.signal.aborted) return null;
+    return showListing(owner, await files.list(path));
+});
+
+handle(channel.open, async ({files, owner}, id) => {
     if (typeof id !== 'string') throw new Error('Select an item.');
     const item = await files.open(id);
-    if ('listing' in item) return item.listing;
+    if ('listing' in item) return showListing(owner, item.listing);
     const error = await shell.openPath(item.filePath);
     if (error) throw new Error(error);
     return null;
@@ -180,12 +222,12 @@ handle(channel.openTrashInFinder, async () => {
     }
 });
 
-handle(channel.copyPath, (_owner, ids) => {
+handle(channel.copyPath, ({files}, ids) => {
     const selection = stringList(ids, 10000, true);
     clipboard.writeText(selection.length ? files.getDragPaths(selection).join('\n') : files.getPath(null));
 });
 
-async function makeThumbnail(id: string, large = false): Promise<Thumbnail> {
+async function makeThumbnail(files: Files, id: string, large = false): Promise<Thumbnail> {
     try {
         const path = await files.getThumbnailPath(id, large);
         if (path) {
@@ -199,66 +241,67 @@ async function makeThumbnail(id: string, large = false): Promise<Thumbnail> {
     return {id, data: null};
 }
 
-handle(channel.thumbnails, async (_owner, ids) => {
+handle(channel.thumbnails, async (window, ids) => {
     const selection = stringList(ids, 6);
-    if (thumbnailBatchPending) throw new Error('Thumbnails are busy.');
-    thumbnailBatchPending = true;
+    if (window.thumbnailBatchPending) throw new Error('Thumbnails are busy.');
+    window.thumbnailBatchPending = true;
     try {
-        return await Promise.all(selection.map((id) => makeThumbnail(id)));
+        return await Promise.all(selection.map((id) => makeThumbnail(window.files, id)));
     } finally {
-        thumbnailBatchPending = false;
+        window.thumbnailBatchPending = false;
     }
 }, false);
 
-handle(channel.preview, async (_owner, id): Promise<PreviewContent> => {
+handle(channel.preview, async (window, id): Promise<PreviewContent> => {
     if (typeof id !== 'string') throw new Error('Select an item.');
-    previewRequest?.abort();
+    window.previewRequest?.abort();
     const request = new AbortController();
-    previewRequest = request;
-    const quick = await files.readQuickPreview(id, request.signal);
+    window.previewRequest = request;
+    const quick = await window.files.readQuickPreview(id, request.signal);
     if (quick) return quick;
 
     // A new text or small raster preview does not wait behind Quick Look.
     // For other files, only the most recent selection may start the next render.
-    while (nativePreview && !request.signal.aborted) await nativePreview;
+    while (window.nativePreview && !request.signal.aborted) await window.nativePreview;
     if (request.signal.aborted) return {id, kind: 'unavailable'};
-    nativePreview = makeThumbnail(id, true).finally(() => {nativePreview = undefined;});
-    const image = await nativePreview;
+    window.nativePreview = makeThumbnail(window.files, id, true).finally(() => {window.nativePreview = undefined;});
+    const image = await window.nativePreview;
     return image.data ? {id, kind: 'image', data: image.data} : {id, kind: 'unavailable'};
 }, false);
 
 ipcMain.on(channel.startDrag, (event, ids: unknown) => {
-    const owner = senderWindow(event);
-    if (!owner || pending) return;
+    const window = senderWindow(event);
+    if (!window || window.pending) return;
     try {
-        const paths = files.getDragPaths(stringList(ids, 1000));
+        const paths = window.files.getDragPaths(stringList(ids, 1000));
         let icon = nativeImage.createFromNamedImage(paths.length > 1 ? 'NSMultipleDocuments' : 'NSGenericDocument');
         if (icon.isEmpty()) icon = nativeImage.createFromNamedImage('NSFolder');
         if (icon.isEmpty()) icon = nativeImage.createFromBitmap(Buffer.alloc(16 * 16 * 4, 0xff), {width: 16, height: 16});
-        owner.webContents.startDrag({file: paths[0], files: paths, icon});
+        window.owner.webContents.startDrag({file: paths[0], files: paths, icon});
     } catch {
         // Stale selections cannot start a native drag.
     }
 });
 
-handle(channel.folderMetric, async (_owner, id, metric) => {
+handle(channel.folderMetric, async (window, id, metric) => {
     if (typeof id !== 'string' || (metric !== 'count' && metric !== 'size')) throw new Error('Invalid folder.');
-    if (metric === 'count') return files.folderMetric(id, metric);
-    sizeRequest?.controller.abort();
+    if (metric === 'count') return window.files.folderMetric(id, metric);
+    window.sizeRequest?.controller.abort();
     const controller = new AbortController();
-    sizeRequest = {id, controller};
+    window.sizeRequest = {id, controller};
     try {
-        return await files.folderMetric(id, metric, controller.signal);
+        return await window.files.folderMetric(id, metric, controller.signal);
     } finally {
-        if (sizeRequest?.controller === controller) sizeRequest = undefined;
+        if (window.sizeRequest?.controller === controller) window.sizeRequest = undefined;
     }
 }, false);
 
 ipcMain.on(channel.cancelFolderSize, (event, id: unknown) => {
-    if (senderWindow(event) && sizeRequest && sizeRequest.id === id) sizeRequest.controller.abort();
+    const size = senderWindow(event)?.sizeRequest;
+    if (size && size.id === id) size.controller.abort();
 });
 
-handle(channel.importFiles, (_owner, value, revision, folderId, copyOnly) => {
+handle(channel.importFiles, ({files}, value, revision, folderId, copyOnly) => {
     const paths = stringList(value, 1000);
     if (paths.some((path) => !isAbsolute(path)) || typeof revision !== 'string' ||
         (folderId !== undefined && typeof folderId !== 'string')) throw new Error('Invalid drop.');
@@ -266,18 +309,18 @@ handle(channel.importFiles, (_owner, value, revision, folderId, copyOnly) => {
     return files.importFiles(paths, revision, folderId, copyOnly);
 });
 
-handle(channel.create, (_owner, revision, kind, name, folderId) => {
+handle(channel.create, ({files}, revision, kind, name, folderId) => {
     if (typeof revision !== 'string' || (kind !== 'file' && kind !== 'directory') || typeof name !== 'string' ||
         (folderId !== undefined && typeof folderId !== 'string')) throw new Error('Invalid item or destination.');
     return files.create(revision, kind, name, folderId);
 });
 
-handle(channel.rename, (_owner, id, name) => {
+handle(channel.rename, ({files}, id, name) => {
     if (typeof id !== 'string' || typeof name !== 'string') throw new Error('Invalid item or name.');
     return files.rename(id, name);
 });
 
-handle(channel.remove, (owner, ids, mode) => {
+handle(channel.remove, ({owner, files}, ids, mode) => {
     const selection = stringList(ids, 10000);
     if (mode !== 'trash' && mode !== 'permanent') throw new Error('Invalid action.');
     return files.remove(
@@ -309,14 +352,14 @@ handle(channel.remove, (owner, ids, mode) => {
     );
 });
 
-function openWindow(showSettings = false) {
+function openWindow(showSettings = false, tabGroup?: BrowserWindow) {
     const owner = new BrowserWindow({
         title: 'Bobr Files',
         width: 1020,
         height: 590,
         minWidth: 680,
         minHeight: 390,
-        titleBarStyle: 'hiddenInset',
+        tabbingIdentifier: 'bobr-files',
         vibrancy: 'under-window',
         visualEffectState: 'followWindow',
         backgroundColor: '#00000000',
@@ -330,8 +373,12 @@ function openWindow(showSettings = false) {
             spellcheck: false,
         },
     });
-    window = owner;
     const {webContents} = owner;
+    const contentsId = webContents.id;
+    const window: FileWindow = {owner, files: new Files(), pending: false, lifetime: new AbortController()};
+    fileWindows.set(contentsId, window);
+    owner.on('new-window-for-tab', () => openWindow(false, owner));
+    owner.on('page-title-updated', (event) => event.preventDefault());
     webContents.setWindowOpenHandler(() => ({action: 'deny'}));
     webContents.on('will-navigate', (event) => event.preventDefault());
     webContents.on('will-attach-webview', (event) => event.preventDefault());
@@ -342,12 +389,15 @@ function openWindow(showSettings = false) {
         (_details, callback) => callback({cancel: true}),
     );
     owner.once('ready-to-show', () => {
+        if (tabGroup && !tabGroup.isDestroyed()) tabGroup.addTabbedWindow(owner);
         owner.show();
         if (showSettings) owner.webContents.send(channel.openSettings);
     });
     owner.on('closed', () => {
-        sizeRequest?.controller.abort();
-        window = null;
+        window.lifetime.abort();
+        window.sizeRequest?.controller.abort();
+        window.previewRequest?.abort();
+        fileWindows.delete(contentsId);
     });
     void owner.loadFile(indexPath).catch((error: unknown) => {
         dialog.showErrorBox('Could not open Bobr Files', errorMessage(error));
@@ -365,12 +415,13 @@ const menu: MenuItemConstructorOptions[] = [
                 label: 'Settings…',
                 accelerator: 'Command+,',
                 click: () => {
-                    if (!window) {
+                    const owner = BrowserWindow.getFocusedWindow() ?? fileWindows.values().next().value?.owner;
+                    if (owner) {
+                        owner.show();
+                        owner.webContents.send(channel.openSettings);
+                    } else {
                         openWindow(true);
-                        return;
                     }
-                    window.show();
-                    window.webContents.send(channel.openSettings);
                 },
             },
             {type: 'separator'},
@@ -381,6 +432,17 @@ const menu: MenuItemConstructorOptions[] = [
             {role: 'unhide'},
             {type: 'separator'},
             {role: 'quit'},
+        ],
+    },
+    {
+        label: 'File',
+        submenu: [
+            {
+                label: 'New Tab',
+                accelerator: 'CommandOrControl+T',
+                click: () => openWindow(false, BrowserWindow.getFocusedWindow() ?? undefined),
+            },
+            {role: 'close'},
         ],
     },
     {role: 'editMenu'},
@@ -396,6 +458,6 @@ void app.whenReady().then(() => {
     Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
     openWindow();
     app.on('activate', () => {
-        if (!window) openWindow();
+        if (fileWindows.size === 0) openWindow();
     });
 });
