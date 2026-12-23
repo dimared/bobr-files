@@ -7,7 +7,7 @@ import {homedir} from 'node:os';
 import {basename, dirname, isAbsolute, join, relative, resolve, sep} from 'node:path';
 import {promisify} from 'node:util';
 
-import {canShowLargePreview, isPreviewableName, isTextPreviewName, isWordDocument} from './api';
+import {canShowLargePreview, isPreviewableName, isTextPreviewName, isWordDocument, volumesPath} from './api';
 import type {BatchResult, CreateKind, DropResult, Entry, Kind, Listing, PreviewContent} from './api';
 
 const run = promisify(execFile);
@@ -285,6 +285,16 @@ export class Files {
         if (kind === 'directory') return {listing: await this.list(row.path)};
         if (kind === 'file') return {filePath: row.path};
         throw new Error('This type of item cannot be opened.');
+    }
+
+    async volumePath(id: string): Promise<string> {
+        const snapshot = this.#current;
+        const row = this.#getRow(id);
+        if (!snapshot || snapshot.listing.path !== volumesPath || row.entry.kind !== 'directory') {
+            throw new Error('Select a mounted volume in Volumes.');
+        }
+        await this.#checkItem(row, snapshot);
+        return row.path;
     }
 
     async terminalDirectory(revision: string, id?: string): Promise<string> {

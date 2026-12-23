@@ -8,13 +8,13 @@ import {promisify} from 'node:util';
 import {app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, shell} from 'electron';
 import type {IpcMainEvent, IpcMainInvokeEvent, MenuItemConstructorOptions} from 'electron';
 
-import {channel, isSmbAddress} from './api';
+import {channel, isSmbAddress, volumesPath} from './api';
 import type {Listing, Place, PreviewContent, Result, Thumbnail} from './api';
 import {Files, removePermanently} from './files';
 import {preferences, savePreferences} from './preferences';
-import {connectSmb, smbVolumeLabel} from './smb';
 import {openTerminal} from './terminal';
 import {checkUpdates, releasesPage} from './updates';
+import {connectSmb, mountedVolumePaths, smbVolumeLabel, unmountVolume} from './volumes';
 
 const indexPath = join(__dirname, '../ui/index.html');
 const indexUrl = pathToFileURL(indexPath).href;
@@ -132,7 +132,7 @@ handle<Place[]>(channel.places, () => {
         {id: 'downloads', label: 'Downloads', path: app.getPath('downloads')},
         {id: 'documents', label: 'Documents', path: app.getPath('documents')},
         {id: 'trash', label: 'Trash', path: trashPath()},
-        {id: 'volumes', label: 'Volumes', path: '/Volumes'},
+        {id: 'volumes', label: 'Volumes', path: volumesPath},
     ];
 });
 
@@ -188,10 +188,24 @@ async function showListing(owner: BrowserWindow, listing: Listing): Promise<List
     const smbVolume = await smbVolumeLabel(listing.path);
     const volumeLabel = smbVolume?.path === listing.path ? smbVolume.label : undefined;
     if (!owner.isDestroyed()) owner.setTitle(volumeLabel ?? (basename(listing.path) || listing.path));
+    if (listing.path === volumesPath) {
+        const mounts = await mountedVolumePaths();
+        return {...listing, entries: listing.entries.map((entry) =>
+            entry.kind === 'directory' && entry.actionable && mounts.has(join(volumesPath, entry.name))
+                ? {...entry, unmountable: true} : entry,
+        )};
+    }
     return smbVolume ? {...listing, smbVolume} : listing;
 }
 
 handle(channel.newTab, ({owner}) => openWindow(false, owner), false);
+
+handle(channel.unmount, async ({owner, files}, id) => {
+    if (typeof id !== 'string') throw new Error('Select a mounted volume.');
+    const path = await files.volumePath(id);
+    await unmountVolume(path);
+    return showListing(owner, await files.list(volumesPath));
+});
 
 handle(channel.list, async ({owner, files}, path) => {
     if (path !== undefined && typeof path !== 'string') throw new Error('Invalid folder path.');

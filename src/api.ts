@@ -8,6 +8,7 @@ export type Entry = {
     modified: number | null;
     actionable: boolean;
     hidden: boolean;
+    unmountable?: boolean;
 };
 
 export type Listing = {
@@ -29,6 +30,8 @@ export type PreviewContent = {id: string} & (
     {kind: 'text'; text: string; truncated: boolean} |
     {kind: 'unavailable'}
 );
+export const volumesPath = '/Volumes';
+
 export type PlaceId = 'home' | 'desktop' | 'downloads' | 'documents' | 'trash' | 'volumes';
 export type Place = {id: PlaceId; path: string; label: string};
 export type Result<T> = {ok: true; value: T} | {ok: false; error: string};
@@ -91,6 +94,7 @@ export type BobrApi = {
     setFavorite(path: string, enabled: boolean): Promise<Result<string[]>>;
     suggest(input: string, showHidden: boolean): Promise<Result<string[]>>;
     newTab(): Promise<Result<void>>;
+    unmount(id: string): Promise<Result<Listing>>;
     connectSmb(address: string): Promise<Result<Listing | null>>;
     list(path?: string): Promise<Result<Listing>>;
     open(id: string): Promise<Result<Listing | null>>;
@@ -123,6 +127,7 @@ export const channel = {
     setFavorite: 'bobr:set-favorite',
     suggest: 'bobr:suggest',
     newTab: 'bobr:new-tab',
+    unmount: 'bobr:unmount',
     connectSmb: 'bobr:connect-smb',
     list: 'bobr:list',
     open: 'bobr:open',

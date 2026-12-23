@@ -1,16 +1,17 @@
 import {
-    ArrowDownToLine, ArrowLeft, ArrowRight, ArrowRotateRight, ArrowUp, ChevronDown, ChevronRight, ChevronUp, Copy, Display, Ellipsis, Eye, EyeDashed, File,
+    ArrowDownToLine, ArrowLeft, ArrowRight, ArrowRotateRight, ArrowUp, ArrowUpFromLine, ChevronDown, ChevronRight, ChevronUp, Copy, Display, Ellipsis, Eye, EyeDashed, File,
     FilePlus, FileText, Folder, FolderOpen, FolderPlus, HardDrive, House, Layers, Link, Magnifier, Pencil, Plus, Star, StarFill, Terminal, TrashBin,
 } from '@gravity-ui/icons';
 import {Alert, Button, Dialog, Icon, Provider, Spin, TextInput} from '@gravity-ui/uikit';
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import type {DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent} from 'react';
+import type {CSSProperties, DragEvent as ReactDragEvent, KeyboardEvent as ReactKeyboardEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 
 import {isSmbAddress} from './api';
 import type {BatchResult, CreateKind, Entry, BobrApi, Listing, Place, PlaceId, RemoveMode, Result} from './api';
+import {ColumnGrip, columns, minNameWidth, savedColumnWidths} from './column-grip';
 import {fileRows, fileSize, pathSegments} from './file-view';
-import type {Sort, SortKey} from './file-view';
+import type {Sort} from './file-view';
 import {PathEditor} from './path-editor';
 import {PreviewPane} from './preview-pane';
 import {PreviewSplit} from './preview-split';
@@ -29,12 +30,6 @@ declare global {
 
 const api = window.bobr;
 const rowHeight = 29;
-const columns: {key: SortKey; label: string}[] = [
-    {key: 'name', label: 'Name'},
-    {key: 'type', label: 'Type'},
-    {key: 'size', label: 'Size'},
-    {key: 'modified', label: 'Date Modified'},
-];
 const placeIcons: Record<PlaceId, {icon: typeof File; accent: string}> = {
     home: {icon: House, accent: 'lime'},
     desktop: {icon: Display, accent: 'plum'},
@@ -106,6 +101,7 @@ function App() {
     const [busy, setBusy] = useState(false);
     const [status, setStatus] = useState('');
     const [error, setError] = useState('');
+    const [columnWidths, setColumnWidths] = useState(savedColumnWidths);
     const [viewport, setViewport] = useState({top: 0, height: 370});
     const addressInput = useRef<HTMLInputElement>(null);
     const pathEditor = useRef<HTMLDivElement>(null);
@@ -126,6 +122,12 @@ function App() {
             window.removeEventListener('pointerdown', clearDrag, true);
         };
     }, []);
+
+    const columnStyle: CSSProperties & Record<string, string> = {'--name-column-min-width': minNameWidth + 'px'};
+    for (const {key} of columns) {
+        const width = columnWidths[key];
+        if (width !== undefined) columnStyle[`--${key}-column-width`] = width + 'px';
+    }
 
     const trashPath = places.find(({id}) => id === 'trash')?.path;
     const path = blockedTrash ? trashPath : listing?.path;
@@ -335,6 +337,17 @@ function App() {
                 setStatus(`${result.value.completed} ${mode === 'trash' ? 'moved to Trash' : 'permanently deleted'}`);
             }
             setError(reportFailures(result.value));
+            focusList();
+        });
+    }
+
+    function unmount(entry: Entry) {
+        dismissMenu();
+        void perform(async () => {
+            const result = await api.unmount(entry.id);
+            if (!result.ok) throw new Error(result.error);
+            applyListing(result.value);
+            setStatus('Volume unmounted');
             focusList();
         });
     }
@@ -952,104 +965,112 @@ function App() {
                             aria-activedescendant={focusedEntry && selectedPosition >= first && selectedPosition < last
                                 ? `file-${focusedEntry.id}` : undefined}
                             tabIndex={0} ref={browser} onKeyDown={handleListKey}>
-                            <div className="file-head columns" role="row" aria-rowindex={1}>
-                                {columns.map(({key, label}) => (
-                                    <div className={`header-cell column-${key}`} role="columnheader" key={key}
-                                        aria-sort={sort.key === key ? sort.direction : 'none'}>
-                                        <button type="button" disabled={busy} onClick={() => {
-                                            setMenu(undefined);
-                                            setSort({key, direction: sort.key === key && sort.direction === 'ascending'
-                                                ? 'descending' : 'ascending'});
-                                        }}>
-                                            {label}{sort.key === key && <Icon data={sort.direction === 'ascending' ? ChevronUp : ChevronDown} size={11} />}
-                                        </button>
+                            <div className="file-table-scroll" role="presentation">
+                                <div className="file-table" role="presentation" style={columnStyle}>
+                                    <div className="file-head columns" role="row" aria-rowindex={1}>
+                                        {columns.map((column) => {
+                                            const {key, label} = column;
+                                            return <div className={`header-cell column-${key}`} role="columnheader" key={key}
+                                                aria-sort={sort.key === key ? sort.direction : 'none'}>
+                                                <button type="button" disabled={busy} onClick={() => {
+                                                    setMenu(undefined);
+                                                    setSort({key, direction: sort.key === key && sort.direction === 'ascending'
+                                                        ? 'descending' : 'ascending'});
+                                                }}>
+                                                    <span className="column-label">{label}</span>
+                                                    {sort.key === key && <Icon data={sort.direction === 'ascending' ? ChevronUp : ChevronDown} size={11} />}
+                                                </button>
+                                                <ColumnGrip column={column} width={columnWidths[key]}
+                                                    onResize={(width) => setColumnWidths((previous) => ({...previous, [key]: width}))} />
+                                            </div>;
+                                        })}
                                     </div>
-                                ))}
-                            </div>
-                            <div className="file-list" role="rowgroup" ref={list} onClick={(event) => {
-                                if (busy || !(event.target instanceof Element) || event.target.closest('.file-row, button')) return;
-                                setSelection(selectOnly());
-                                setStatus('');
-                                focusList();
-                            }} onContextMenu={(event) => {
-                                event.preventDefault();
-                                showMenu(undefined, event.clientX, event.clientY);
-                            }} onScroll={(event) => {
-                                const element = event.currentTarget;
-                                setViewport({top: element.scrollTop, height: element.clientHeight});
-                                if (menu) dismissMenu(false);
-                            }}>
-                                {rows.length ? (
-                                    <div className="rows" role="presentation" style={{height: rows.length * rowHeight}}>
-                                        <div role="presentation" style={{transform: `translateY(${first * rowHeight}px)`}}>
-                                            {visible.map((row, index) => {
-                                                const position = first + index;
-                                                if (row.kind === 'group') {
-                                                    return <div className="group-row" role="row" key={`group-${row.type.label}`}
-                                                        aria-rowindex={position + 2}>
-                                                        <span role="gridcell" aria-colspan={4}>
-                                                            <span className={`type-dot accent-${row.type.accent}`} />
-                                                            {row.type.label}<span className="group-count">{count.format(row.count)}</span>
-                                                        </span>
-                                                    </div>;
-                                                }
-                                                const {entry, type} = row;
-                                                const thumbnail = thumbnails.get(entry.id);
-                                                return (
-                                                    <div className={`file-row columns${dropTarget?.folderId === entry.id ? ' drop-folder' : ''}`}
-                                                        id={`file-${entry.id}`} key={entry.id}
-                                                        role="row" aria-rowindex={position + 2} aria-selected={selection.ids.has(entry.id)}
-                                                        aria-disabled={!entry.actionable || busy}
-                                                        data-drop-folder={entry.kind === 'directory' && entry.actionable ? entry.id : undefined}
-                                                        draggable={entry.actionable && !busy}
-                                                        onDragStart={(event) => startDrag(event, entry)}
-                                                        onDragEnd={() => setDropTarget(undefined)}
-                                                        onClick={(event) => {
-                                                            if (!busy) {
-                                                                focusList();
-                                                                selectPosition(position, event.shiftKey, event.metaKey);
-                                                            }
-                                                        }}
-                                                        onDoubleClick={() => open(entry)}
-                                                        onContextMenu={(event) => {
-                                                            event.preventDefault();
-                                                            event.stopPropagation();
-                                                            showMenu(entry, event.clientX, event.clientY);
-                                                        }}>
-                                                        <span className="file-name" role="gridcell" title={entry.name}>
-                                                            <span className="file-glyph" aria-hidden="true">
-                                                                {thumbnail ? (
-                                                                    <img className="file-thumbnail" src={thumbnail} alt="" draggable={false} />
-                                                                ) : (
-                                                                    <Icon data={entry.kind === 'directory' ? Folder : entry.kind === 'link' ? Link : File}
-                                                                        size={15} className={`accent-${type.accent}`} />
-                                                                )}
-                                                            </span>
-                                                            <bdi>{entry.name}</bdi>
-                                                        </span>
-                                                        <span className="file-type" role="gridcell" title={type.label}>{type.label}</span>
-                                                        <span className="file-size" role="gridcell">{fileSize(entry.size)}</span>
-                                                        <span className="file-modified" role="gridcell">
-                                                            {entry.modified === null ? '—' : date.format(entry.modified)}
-                                                        </span>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
+                                    <div className="file-list" role="rowgroup" ref={list} onClick={(event) => {
+                                        if (busy || !(event.target instanceof Element) || event.target.closest('.file-row, button')) return;
+                                        setSelection(selectOnly());
+                                        setStatus('');
+                                        focusList();
+                                    }} onContextMenu={(event) => {
+                                        event.preventDefault();
+                                        showMenu(undefined, event.clientX, event.clientY);
+                                    }} onScroll={(event) => {
+                                        const element = event.currentTarget;
+                                        setViewport({top: element.scrollTop, height: element.clientHeight});
+                                        if (menu) dismissMenu(false);
+                                    }}>
+                                        {rows.length ? (
+                                            <div className="rows" role="presentation" style={{height: rows.length * rowHeight}}>
+                                                <div role="presentation" style={{transform: `translateY(${first * rowHeight}px)`}}>
+                                                    {visible.map((row, index) => {
+                                                        const position = first + index;
+                                                        if (row.kind === 'group') {
+                                                            return <div className="group-row" role="row" key={`group-${row.type.label}`}
+                                                                aria-rowindex={position + 2}>
+                                                                <span role="gridcell" aria-colspan={4}>
+                                                                    <span className={`type-dot accent-${row.type.accent}`} />
+                                                                    {row.type.label}<span className="group-count">{count.format(row.count)}</span>
+                                                                </span>
+                                                            </div>;
+                                                        }
+                                                        const {entry, type} = row;
+                                                        const thumbnail = thumbnails.get(entry.id);
+                                                        return (
+                                                            <div className={`file-row columns${dropTarget?.folderId === entry.id ? ' drop-folder' : ''}`}
+                                                                id={`file-${entry.id}`} key={entry.id}
+                                                                role="row" aria-rowindex={position + 2} aria-selected={selection.ids.has(entry.id)}
+                                                                aria-disabled={!entry.actionable || busy}
+                                                                data-drop-folder={entry.kind === 'directory' && entry.actionable ? entry.id : undefined}
+                                                                draggable={entry.actionable && !busy}
+                                                                onDragStart={(event) => startDrag(event, entry)}
+                                                                onDragEnd={() => setDropTarget(undefined)}
+                                                                onClick={(event) => {
+                                                                    if (!busy) {
+                                                                        focusList();
+                                                                        selectPosition(position, event.shiftKey, event.metaKey);
+                                                                    }
+                                                                }}
+                                                                onDoubleClick={() => open(entry)}
+                                                                onContextMenu={(event) => {
+                                                                    event.preventDefault();
+                                                                    event.stopPropagation();
+                                                                    showMenu(entry, event.clientX, event.clientY);
+                                                                }}>
+                                                                <span className="file-name" role="gridcell" title={entry.name}>
+                                                                    <span className="file-glyph" aria-hidden="true">
+                                                                        {thumbnail ? (
+                                                                            <img className="file-thumbnail" src={thumbnail} alt="" draggable={false} />
+                                                                        ) : (
+                                                                            <Icon data={entry.kind === 'directory' ? Folder : entry.kind === 'link' ? Link : File}
+                                                                                size={15} className={`accent-${type.accent}`} />
+                                                                        )}
+                                                                    </span>
+                                                                    <bdi>{entry.name}</bdi>
+                                                                </span>
+                                                                <span className="file-type" role="gridcell" title={type.label}>{type.label}</span>
+                                                                <span className="file-size" role="gridcell">{fileSize(entry.size)}</span>
+                                                                <span className="file-modified" role="gridcell">
+                                                                    {entry.modified === null ? '—' : date.format(entry.modified)}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="empty-state">
+                                                {busy ? <Spin size="m" /> : <Icon data={blockedTrash ? TrashBin : searchTerm ? Magnifier : FolderOpen} size={26} />}
+                                                <strong>{busy ? 'Reading folder…' : blockedTrash ? 'Trash is protected by macOS'
+                                                    : searchTerm && activeListing ? 'No matching names'
+                                                    : activeListing?.entries.length ? 'No visible items'
+                                                    : activeListing ? 'This folder is empty' : 'Enter a folder path'}</strong>
+                                                {blockedTrash && !busy && <Button size="m" onClick={() => void perform(async () => {
+                                                    const result = await api.openTrashInFinder();
+                                                    if (!result.ok) throw new Error(result.error);
+                                                }, false)}>Open Trash in Finder</Button>}
+                                            </div>
+                                        )}
                                     </div>
-                                ) : (
-                                    <div className="empty-state">
-                                        {busy ? <Spin size="m" /> : <Icon data={blockedTrash ? TrashBin : searchTerm ? Magnifier : FolderOpen} size={26} />}
-                                        <strong>{busy ? 'Reading folder…' : blockedTrash ? 'Trash is protected by macOS'
-                                            : searchTerm && activeListing ? 'No matching names'
-                                            : activeListing?.entries.length ? 'No visible items'
-                                            : activeListing ? 'This folder is empty' : 'Enter a folder path'}</strong>
-                                        {blockedTrash && !busy && <Button size="m" onClick={() => void perform(async () => {
-                                            const result = await api.openTrashInFinder();
-                                            if (!result.ok) throw new Error(result.error);
-                                        }, false)}>Open Trash in Finder</Button>}
-                                    </div>
-                                )}
+                                </div>
                             </div>
                         </div>
                     </PreviewSplit>
@@ -1094,6 +1115,10 @@ function App() {
                         onClick={() => beginRename(menu.entry)}>
                         <Icon data={Pencil} size={14} />Rename…<kbd>F2</kbd>
                     </button>
+                    {menu.entry.unmountable && <button role="menuitem" type="button" disabled={menu.ids.length !== 1}
+                        onClick={() => menu.entry && unmount(menu.entry)}>
+                        <Icon data={ArrowUpFromLine} size={14} />Unmount
+                    </button>}
                     <div className="menu-rule" role="separator" />
                 </>}
                 <button role="menuitem" type="button" onClick={() => {

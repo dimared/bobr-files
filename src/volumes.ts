@@ -46,3 +46,22 @@ export async function smbVolumeLabel(path: string): Promise<{path: string; label
         // The share may have been disconnected between reading the folder and looking up its label.
     }
 }
+
+export async function mountedVolumePaths(): Promise<Set<string>> {
+    try {
+        const {stdout} = await run(helper, ['--volumes'], {timeout: 2000});
+        const paths: unknown = JSON.parse(stdout);
+        if (Array.isArray(paths)) return new Set(paths.filter((path): path is string => typeof path === 'string'));
+    } catch {
+        // Volume actions are unavailable if macOS cannot enumerate mounted volumes.
+    }
+    return new Set();
+}
+
+export async function unmountVolume(path: string): Promise<void> {
+    try {
+        await run(helper, ['--unmount', path], {timeout: 30000});
+    } catch {
+        throw new Error('Could not unmount the volume. It may still be in use or disconnected.');
+    }
+}

@@ -40,6 +40,7 @@ const api: BobrApi = {
     setFavorite: (path, enabled) => ipcRenderer.invoke(channel.setFavorite, path, enabled),
     suggest: (input, showHidden) => ipcRenderer.invoke(channel.suggest, input, showHidden),
     newTab: () => ipcRenderer.invoke(channel.newTab),
+    unmount: (id) => ipcRenderer.invoke(channel.unmount, id),
     connectSmb: (address) => ipcRenderer.invoke(channel.connectSmb, address),
     list: (path) => ipcRenderer.invoke(channel.list, path),
     open: (id) => ipcRenderer.invoke(channel.open, id),

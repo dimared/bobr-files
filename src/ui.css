@@ -291,9 +291,29 @@ button:disabled { cursor: default; }
 .browser:focus-visible { outline: 1px solid #c1f75270; outline-offset: -1px; }
 .browser.drop-active { border-color: var(--lime); box-shadow: inset 0 0 0 1px #c1f75245; }
 
+.file-table-scroll { display: flex; flex: 1; min-height: 0; overflow-x: auto; overflow-y: hidden; }
+.file-table {
+    --default-type-width: 112px;
+    --default-size-width: 69px;
+    --default-modified-width: 141px;
+    /* Use the default widths when sizing Name so dragging a later column leaves earlier ones in place. */
+    --default-name-width: max(var(--name-column-min-width),
+        calc(100cqi - var(--default-type-width) - var(--default-size-width) - var(--default-modified-width)));
+    --type-column-width: var(--default-type-width);
+    --size-column-width: var(--default-size-width);
+    --modified-column-width: var(--default-modified-width);
+    --name-column-width: var(--default-name-width);
+    display: flex;
+    flex: 1 0 100%;
+    flex-direction: column;
+    min-width: calc(var(--name-column-width) + var(--type-column-width) + var(--size-column-width) + var(--modified-column-width));
+    min-height: 0;
+}
+
 .columns {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 112px 69px 141px;
+    grid-template-columns: var(--name-column-width)
+        var(--type-column-width) var(--size-column-width) var(--modified-column-width);
     align-items: center;
     gap: 0;
     padding: 0;
@@ -308,7 +328,24 @@ button:disabled { cursor: default; }
     user-select: none;
 }
 
-.header-cell { min-width: 0; height: 100%; }
+.header-cell { position: relative; min-width: 0; height: 100%; }
+.column-grip {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 9px;
+    cursor: col-resize;
+    touch-action: none;
+}
+.column-grip::after {
+    position: absolute;
+    inset: 5px 0 5px auto;
+    width: 1px;
+    background: var(--line);
+    content: '';
+}
+.column-grip:is(:hover, :focus-visible, :active)::after { width: 2px; background: var(--lime); }
 .header-cell button {
     display: flex;
     align-items: center;
@@ -324,11 +361,13 @@ button:disabled { cursor: default; }
     white-space: nowrap;
 }
 
+.column-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.header-cell button svg { flex: 0 0 auto; }
 .header-cell button:not(:disabled):hover { background: #ffffff12; }
 .header-cell[aria-sort]:not([aria-sort='none']) svg { color: var(--lime); }
 .column-size button { justify-content: flex-end; }
 
-.file-list { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.file-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
 .rows { overflow: hidden; }
 
 .file-row {
@@ -367,7 +406,7 @@ button:disabled { cursor: default; }
     border-radius: 3px;
     pointer-events: none;
 }
-.file-name bdi, .file-type, .file-modified { overflow: hidden; white-space: pre; text-overflow: ellipsis; }
+.file-name bdi, .file-type, .file-size, .file-modified { overflow: hidden; white-space: pre; text-overflow: ellipsis; }
 .file-type, .file-size, .file-modified { font-size: 11px; color: var(--muted); }
 .file-size { text-align: right; }
 .file-size, .file-modified { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -597,8 +636,9 @@ button:disabled { cursor: default; }
 }
 
 @container folder-table (max-width: 455px) {
-    .columns { grid-template-columns: minmax(0, 1fr) 78px 54px 111px; }
-    .header-cell button, .file-row > span { padding-inline: 6px; }
+    .file-table { --default-type-width: 78px; --default-size-width: 54px; --default-modified-width: 111px; }
+    .header-cell button { padding-inline-start: 6px; }
+    .file-row > span { padding-inline: 6px; }
     .file-name { gap: 4px; }
     .file-modified { font-size: 10px; }
 }

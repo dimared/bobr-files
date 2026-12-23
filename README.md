@@ -51,12 +51,12 @@ To retry publication for an existing tag, choose **Run workflow** in GitHub Acti
 
 - Closing the last window keeps Bobr Files running. Click the Dock icon to open a new window, or press **⌘Q** to quit.
 - Click **New Tab** beside the address bar or press **⌘T** to open a new macOS tab and **⌘W** closes it. Each tab has its own folder, selection and navigation history.
-- To connect to a network folder, enter `smb://server` or `smb://server/share` in the address bar. Complete any sign-in and share selection in the macOS dialog. Bobr Files opens the mounted share. All mounted drives and network shares are available under **Volumes**.
+- To connect to a network folder, enter `smb://server` or `smb://server/share` in the address bar. Complete any sign-in and share selection in the macOS dialog. Bobr Files opens the mounted share. All mounted drives and network shares are available under **Volumes**. Right-click a mounted volume there and choose **Unmount** to disconnect it.
 - **⌘[** and **⌘]** go back and forward in folder history, **⌘↑** goes to the parent, and **⌘R** refreshes.
 - Click a breadcrumb to navigate or click empty space in the path bar to edit it. **⌘L** also selects the editable path. Click outside to discard an unsubmitted edit.
 - **Copy Path** beside the address bar copies the selected item’s path, or the current folder path when the selection is empty. The button is disabled for multiple selections.
 - **⌘F** filters the current folder by name as you type. Press **Esc** to clear and close it.
-- Click the full column header to sort. **Group by Type** groups files by their displayed type.
+- Click a column header to sort. Drag the right edge of any column to resize it, or double-click the edge to reset its width. **Group by Type** groups files by their displayed type.
 - **⌘-click** toggles individual rows, **Shift-click** selects a range, and **⌘A** selects all rows. **⌘⇧C** copies the selection's paths or the current folder path.
 - Drag selected items out to an app that accepts files. Drag files or folders from the current listing onto a subfolder to move them. Hold Option to copy. Drops from other directories are copied. Name conflicts are reported.
 - Select one item to see its details and a preview of supported images, videos, PDFs, and text files. Text is limited to 60 lines or 48 KiB. The **Preview** button hides the pane. Drag the divider to adjust its width. The chosen width is restored when the window opens again.
