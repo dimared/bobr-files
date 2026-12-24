@@ -40,6 +40,8 @@ jobs:
       - run: npm ci
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+      - name: Test and report coverage
+        run: npm run coverage --if-present
       - run: npm run package:mac
       - name: Upload signed app to draft
         if: inputs.release_tag != ''
