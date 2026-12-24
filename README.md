@@ -25,6 +25,7 @@ English · [Русский](README_ru.md)
 - **Preview.** Inspect source files, images, videos and PDFs. Check folder sizes on demand.
 - **File operations.** Drag items into a subfolder to move them. Hold Option to copy. Bobr reports name conflicts.
 - **Network shares.** Enter `smb://server/share` in the address bar and sign in through macOS. Find connected drives under **Volumes**.
+- **Columns and drives.** Drag a column edge to resize it or double-click to reset its width. Right-click a drive in **Volumes** and choose **Unmount** to disconnect it.
 
 ![An SMB share grouped by file type with an image preview](docs/assets/network.png)
 
@@ -60,7 +61,5 @@ npm ci
 npm run build
 npm start
 ```
-
-The `master` branch also supports resizing columns and unmounting drives from **Volumes**. These changes are not in 0.14.0.
 
 See [Contributing](CONTRIBUTING.md) for tests, coverage, packaging and third-party notices.
