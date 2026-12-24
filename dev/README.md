@@ -1,0 +1,25 @@
+# Working on Bobr Files
+
+Follow the [macOS setup instructions](../README.md#build-from-source). Run `npm run build` again after changing the source.
+
+## Tests
+
+- `npm test` runs Vitest. File operations use temporary directories. Settings and GitHub requests are isolated from your machine and account.
+- `npm run coverage` prints a summary and writes the HTML report to `coverage/index.html`. The report covers the TypeScript source, including the renderer.
+- The [macOS workflow](../.github/workflows/package-macos.yml) runs coverage before packaging for Apple silicon and Intel. Expand **Test and report coverage** in the job log. No coverage artifacts are uploaded.
+
+## Packaging and releases
+
+Run `npm run package:mac` on macOS and open the output with:
+
+```sh
+open "release/Bobr Files-darwin-$(node -p 'process.arch')"
+```
+
+For a release, update the version in both npm manifests and push a matching stable tag (`vMAJOR.MINOR.PATCH`). The [release workflow](../.github/workflows/macos.yml) uploads both ZIPs directly to a draft, generates SHA256SUMS and publishes after both uploads succeed. To retry an unpublished tag, choose **Build macOS app → Run workflow** and enter the tag in `release_tag`.
+
+Include a brief summary of user-visible changes in English and Russian. Mention any changes to installation or compatibility.
+
+## Third-party notices
+
+The app bundle includes license texts in `Contents/Resources/Licenses`. The [Vite plugin](../vite.config.ts) collects bundled dependency notices, and the [packaging script](../scripts/package.mjs) adds the Electron and Chromium notices. Update [FFmpeg source references](../licenses/FFMPEG.md) when changing Electron.

@@ -62,4 +62,4 @@ npm run build
 npm start
 ```
 
-See [Contributing](CONTRIBUTING.md) for tests, coverage, packaging and third-party notices.
+See [the developer guide](dev/README.md) for tests, coverage, packaging and third-party notices.
