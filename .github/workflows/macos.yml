@@ -4,7 +4,17 @@ on:
   push:
     branches: [master]
     tags: ['v*']
+    paths-ignore:
+      - 'README*.md'
+      - 'dev/**/*.md'
+      - 'docs/**'
+      - 'design/logos/**'
   pull_request:
+    paths-ignore:
+      - 'README*.md'
+      - 'dev/**/*.md'
+      - 'docs/**'
+      - 'design/logos/**'
   workflow_dispatch:
     inputs:
       release_tag:
@@ -19,8 +29,31 @@ concurrency:
   group: bobr-macos-${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || github.run_id }}
 
 jobs:
-  check:
+  plan:
     if: github.ref_type != 'tag' && !inputs.release_tag
+    runs-on: ubuntu-latest
+    outputs:
+      tagged: ${{ steps.release.outputs.tagged }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: release
+        if: github.event_name == 'push'
+        run: |
+          # A branch and tag pushed together trigger two independent runs.
+          version=$(node -p "require('./package.json').version")
+          if [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] &&
+             [[ "$(git rev-parse --verify --quiet "refs/tags/v$version^{commit}")" == "$GITHUB_SHA" ]]; then
+            echo "tagged=true" >> "$GITHUB_OUTPUT"
+            echo "The v$version release workflow builds and tests this commit." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  check:
+    needs: plan
+    if: needs.plan.outputs.tagged != 'true'
     uses: ./.github/workflows/package-macos.yml
 
   draft:

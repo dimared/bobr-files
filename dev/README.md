@@ -16,7 +16,17 @@ Run `npm run package:mac` on macOS and open the output with:
 open "release/Bobr Files-darwin-$(node -p 'process.arch')"
 ```
 
-For a release, update the version in both npm manifests and push a matching stable tag (`vMAJOR.MINOR.PATCH`). The [release workflow](../.github/workflows/macos.yml) uploads both ZIPs directly to a draft, generates SHA256SUMS and publishes after both uploads succeed. To retry an unpublished tag, choose **Build macOS app → Run workflow** and enter the tag in `release_tag`.
+Changes limited to README files, Markdown in `dev/`, `docs/` or logo studies skip automatic checks. Changes to `LICENSE` and `licenses/` trigger a build because they ship in the app.
+
+To release from `master`, commit the version update in both npm manifests. Push the branch and its new stable tag together so only the tag run builds and tests both architectures.
+
+```sh
+tag="v$(node -p "require('./package.json').version")"
+git tag "$tag"
+git push --atomic origin master "refs/tags/$tag"
+```
+
+If you push the branch first, the branch build can start before the tag exists. The [release workflow](../.github/workflows/macos.yml) uploads both ZIPs directly to a draft, generates SHA256SUMS and publishes after both uploads succeed. To retry an unpublished tag, choose **Build macOS app → Run workflow** and enter the tag in `release_tag`.
 
 Include a brief summary of user-visible changes in English and Russian. Mention any changes to installation or compatibility.
 
