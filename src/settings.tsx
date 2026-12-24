@@ -2,7 +2,7 @@ import {Gear} from '@gravity-ui/icons';
 import {Button, Checkbox, Dialog, Icon, SegmentedRadioGroup} from '@gravity-ui/uikit';
 import {useCallback, useEffect, useRef, useState} from 'react';
 
-import type {BobrApi, Preferences, Result, StartupFolder, UpdateInfo} from './api';
+import type {BobrApi, Preferences, Result, StartupFolder, UpdateInfo, UpdateProgress} from './api';
 
 type Props = {api: BobrApi; open: boolean; setOpen: (open: boolean) => void};
 
@@ -11,6 +11,7 @@ export function Settings({api, open, setOpen}: Props) {
     const [error, setError] = useState('');
     const [checking, setChecking] = useState(false);
     const [update, setUpdate] = useState<UpdateInfo>();
+    const [progress, setProgress] = useState<UpdateProgress>({state: 'idle'});
     const [checkError, setCheckError] = useState('');
     const request = useRef(0);
 
@@ -23,10 +24,20 @@ export function Settings({api, open, setOpen}: Props) {
     useEffect(() => {void change(api.preferences());}, [api, change]);
     useEffect(() => api.onPreferencesChanged(setPrefs), [api]);
 
+    useEffect(() => {
+        let changed = false;
+        const stop = api.onUpdateProgress(value => {changed = true; setProgress(value);});
+        void api.updateProgress().then(result => {
+            if (!changed && result.ok) setProgress(result.value);
+        });
+        return stop;
+    }, [api]);
+
     const check = useCallback(async () => {
         const id = ++request.current;
         setChecking(true);
         setCheckError('');
+        setError('');
         const result = await api.checkUpdates();
         if (id !== request.current) return;
         setChecking(false);
@@ -41,11 +52,18 @@ export function Settings({api, open, setOpen}: Props) {
         return () => window.clearInterval(timer);
     }, [check, prefs?.autoUpdates]);
 
+    async function applyUpdate(action: Promise<Result<void>>) {
+        setError('');
+        const result = await action;
+        if (!result.ok) setError(result.error);
+    }
+
     async function viewRelease() {
         const result = await api.viewRelease();
         if (!result.ok) setError(result.error);
     }
 
+    const active = progress.state !== 'idle';
     const startupFolder = prefs?.startupFolder;
 
     return <>
@@ -53,7 +71,7 @@ export function Settings({api, open, setOpen}: Props) {
             aria-expanded={open} title="Settings (⌘,)" onClick={() => setOpen(true)}>
             <span className="place-icon accent-lime"><Icon data={Gear} size={15} /></span>
             <span>Settings</span>
-            {update?.state === 'available' && <span className="settings-update-dot">
+            {(active || update?.state === 'available') && <span className="settings-update-dot">
                 <span className="visually-hidden">Update available</span>
             </span>}
         </button>
@@ -89,14 +107,30 @@ export function Settings({api, open, setOpen}: Props) {
                         <div className="settings-line settings-update-controls">
                             <Checkbox checked={prefs?.autoUpdates ?? false} disabled={!prefs}
                                 onUpdate={(enabled) => void change(api.autoUpdates(enabled))}>Check automatically</Checkbox>
-                            <Button size="s" loading={checking} onClick={() => void check()}>Check Now</Button>
+                            <Button size="s" disabled={active} loading={checking} onClick={() => void check()}>Check Now</Button>
                         </div>
+                        {update?.state === 'available' && !checkError && <div className="update-notes">
+                            <strong>What’s new in {update.version}</strong>
+                            {update.notes && <div>{update.notes.replace(/^#{1,6} +/gm, '').replace(/\*\*|`/g, '')
+                                .replace(/\[([^\]]+)\]\(https?:[^)]+\)/g, '$1')}</div>}
+                            <Button view="flat" size="s" onClick={() => void viewRelease()}>View on GitHub ↗</Button>
+                        </div>}
                         <div role="status">
-                            {checkError || (update?.state === 'empty' ? 'No releases published yet.' :
+                            {progress.state === 'downloading' ? <>
+                                Downloading {progress.version} {progress.percent >= 0 && progress.percent + '%'}
+                                <progress max={100} value={progress.percent >= 0 ? progress.percent : undefined} />
+                            </> : progress.state === 'verifying' ? 'Verifying update…' :
+                                progress.state === 'installing' ? 'Installing update…' :
+                                progress.state === 'ready' ?
+                                    <Button view="action" size="m" onClick={() => void applyUpdate(api.installUpdate(progress.version))}>
+                                        Restart and update to {progress.version}
+                                    </Button> :
+                                checkError || (update?.state === 'empty' ? 'No releases published yet.' :
                                 update?.state === 'current' ? 'You’re up to date.' :
-                                update?.state === 'available' ? <Button view="action" size="s" onClick={() => void viewRelease()}>
-                                    View release {update.version}
-                                </Button> : null)}
+                                update?.state === 'available' ? update.signed ?
+                                    <Button view="action" size="m" onClick={() => void applyUpdate(api.downloadUpdate(update.version))}>
+                                        Download and install
+                                    </Button> : 'No signed update is available for this Mac.' : null)}
                         </div>
                     </section>
                     {error && <div role="alert">{error}</div>}

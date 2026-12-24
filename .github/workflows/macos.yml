@@ -71,6 +71,10 @@ jobs:
           TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
           [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ "$GITHUB_REF" != "refs/tags/$TAG" ]]; then
+            echo "For signing, select the matching release tag under Run workflow." >&2
+            exit 1
+          fi
           if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
             if [[ "$draft" == false ]]; then
               echo "$TAG is already published"
@@ -95,8 +99,16 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
     steps:
-      - name: Verify both uploads and publish with checksums
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - name: Sign and verify both checksums before publishing
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -107,5 +119,11 @@ jobs:
           intel="Bobr-Files-${TAG#v}-macOS-x64.zip"
           gh release download "$TAG" --pattern "$arm" --pattern "$intel"
           sha256sum "$arm" "$intel" > SHA256SUMS
-          gh release upload "$TAG" SHA256SUMS --clobber
-          gh release edit "$TAG" --draft=false
+          ./node_modules/.bin/esbuild src/update-signature.ts --bundle --platform=node --outfile=verify.cjs
+          node scripts/sign-release.mjs
+          gh release upload "$TAG" SHA256SUMS SHA256SUMS.sigstore.json --clobber
+          options=()
+          if [[ -f "dev/releases/$TAG.md" ]]; then
+            options=(--notes-file "dev/releases/$TAG.md")
+          fi
+          gh release edit "$TAG" --draft=false "${options[@]}"

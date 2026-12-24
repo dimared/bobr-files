@@ -687,3 +687,14 @@ button:disabled { cursor: default; }
 .settings-footer button { margin-left: auto; }
 .settings-version { color: var(--muted); font-size: 12px; }
 .settings-version strong { color: var(--lime); font-variant-numeric: tabular-nums; }
+
+.update-notes { display: grid; justify-items: start; gap: 8px; min-width: 0; }
+.update-notes > div {
+    max-height: 160px;
+    overflow: auto;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+    line-height: 1.5;
+}
+.settings-panel progress { display: block; width: 100%; margin-top: 6px; accent-color: var(--lime); }

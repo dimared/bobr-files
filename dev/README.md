@@ -26,9 +26,9 @@ git tag "$tag"
 git push --atomic origin master "refs/tags/$tag"
 ```
 
-If you push the branch first, the branch build can start before the tag exists. The [release workflow](../.github/workflows/macos.yml) uploads both ZIPs directly to a draft, generates SHA256SUMS and publishes after both uploads succeed. To retry an unpublished tag, choose **Build macOS app → Run workflow** and enter the tag in `release_tag`.
+If you push the branch first, the branch build can start before the tag exists. The [release workflow](../.github/workflows/macos.yml) uploads both ZIPs directly to a draft, signs SHA256SUMS with Sigstore using GitHub OIDC and verifies the detached signature before publishing. The updater trusts only this repository’s macos.yml at the exact version tag. No signing secret is stored. The macOS app itself still uses ad-hoc signing. To retry an unpublished tag, choose **Build macOS app → Run workflow** select the matching tag as the workflow ref and enter it in `release_tag`.
 
-Include a brief summary of user-visible changes in English and Russian. Mention any changes to installation or compatibility.
+In `dev/releases/vMAJOR.MINOR.PATCH.md`, include a brief summary of user-visible changes in English and Russian. Mention any changes to installation or compatibility.
 
 ## Third-party notices
 

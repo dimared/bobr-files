@@ -35,7 +35,11 @@ On macOS 13 or later, open the [latest release](https://github.com/dimared/bobr-
 
 The app is ad-hoc signed. If macOS can’t verify the developer, check that the ZIP came from this repository before following [Apple’s instructions](https://support.apple.com/en-us/102445).
 
-While this repository is private, sign in to GitHub in your browser to download updates. The in-app update check requires public releases.
+## Updates
+
+Open **Settings → Updates → Check Now** to read the release notes. Choose **Download and install**, then **Restart and update** when you’re ready. Bobr checks the Sigstore signature and the ZIP checksum before installation. **Check automatically** only checks for new versions.
+
+Upgrading from 1.0.0 or earlier? Install 1.1.0 or later manually once using the steps above.
 
 ## Keyboard shortcuts
 
@@ -52,7 +56,7 @@ While this repository is private, sign in to GitHub in your browser to download 
 
 ## Build from source
 
-Install the Xcode Command Line Tools, Git and Node.js 22.12+ or 24 LTS with npm.
+Install the Xcode Command Line Tools, Git and Node.js 24.15+ (24 LTS) with npm.
 
 ```sh
 git clone https://github.com/dimared/bobr-files.git

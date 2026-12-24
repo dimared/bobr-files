@@ -61,7 +61,7 @@ test('persists preferences and ignores invalid startup paths', async () => {
 test.each([['0.9.9', 'current'], ['0.14.0', 'current'], ['0.14.1', 'available'], ['1.0.0', 'available']])(
     'compares stable release %s by version component', async (version, state) => {
         vi.stubGlobal('fetch', async () => Response.json({tag_name: 'v' + version}));
-        expect(await checkUpdates()).toEqual({state, version});
+        expect(await checkUpdates()).toMatchObject({state, version});
     },
 );
 

@@ -1,6 +1,6 @@
 import {packager} from '@electron/packager';
 import {execFileSync} from 'node:child_process';
-import {cp, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
+import {cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {basename, join, resolve} from 'node:path';
 
@@ -21,6 +21,29 @@ const uiNotices = 'THIRD_PARTY_NOTICES.txt';
 try {
     await mkdir(join(appDir, 'dist'), {recursive: true});
     await mkdir(licenseDir);
+    // esbuild bundles the update verifier and its dependencies into main.cjs.
+    const {inputs} = JSON.parse(await readFile('dist/electron-meta.json', 'utf8'));
+    const packages = new Set(Object.keys(inputs).map(id =>
+        id.match(/^.*node_modules\/(?:@[^/]+\/)?[^/]+/)?.[0]).filter(Boolean));
+    const notices = [];
+    for (const dir of [...packages].sort()) {
+        const {name, version, license, author} = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8'));
+        const files = (await readdir(dir)).filter(file => /^(license|licence|notice|copyright)(\.|$)/i.test(file));
+        notices.push(name + ' ' + version + ' (' + license + ')');
+        // These packages declare a license but omit the text from their npm tarballs.
+        if (!files.length) {
+            if (name === '@sigstore/verify' && license === 'Apache-2.0') {
+                notices.push('Copyright The Sigstore Authors', await readFile('node_modules/sigstore/LICENSE', 'utf8'));
+            } else if (name === 'proxy-agent-negotiate' && license === 'MIT' ||
+                       name === '@npmcli/agent' && license === 'ISC') {
+                const template = license === 'MIT' ? 'agent-base' : 'semver';
+                const text = await readFile(join('node_modules', template, 'LICENSE'), 'utf8');
+                notices.push(text.replace(/^Copyright.*$/m, 'Copyright (c) ' + author));
+            } else throw new Error('Missing license for ' + name);
+        }
+        for (const file of files) notices.push(await readFile(join(dir, file), 'utf8'));
+    }
+    await writeFile(join(licenseDir, 'Updater-NOTICES.txt'), notices.join('\n\n'));
     await cp('LICENSE', join(licenseDir, 'Bobr-Files-LICENSE.txt'));
     await cp(join('dist/ui', uiNotices), join(licenseDir, uiNotices));
     await writeFile(join(licenseDir, 'FFMPEG.md'), ffmpegNotice);
@@ -54,7 +77,7 @@ try {
             NSDownloadsFolderUsageDescription: 'Bobr Files shows the files in Downloads when you open it.',
             NSLocalNetworkUsageDescription: 'Bobr Files connects to SMB servers when you open a network address.',
         },
-        asar: {unpack: '**/mount-smb'},
+        asar: {unpack: '**/{mount-smb,install-update}'},
         extraResource: [licenseDir],
         afterCopyExtraResources: [async ({buildPath}) => {
             const resources = join(buildPath, appName + '.app', 'Contents', 'Resources', 'Licenses');

@@ -77,7 +77,12 @@ export function canShowLargePreview(entry: Entry): boolean {
 
 export type StartupFolder = {mode: 'home' | 'last'} | {mode: 'custom'; path: string};
 export type Preferences = {autoUpdates: boolean; startupFolder: StartupFolder; terminal: string | null; version: string};
-export type UpdateInfo = {state: 'empty'} | {state: 'current' | 'available'; version: string};
+export type UpdateInfo = {state: 'empty'} | {state: 'current'; version: string} | {state: 'available'; version: string; notes: string; signed: boolean};
+export type UpdateProgress =
+    | {state: 'idle'}
+    | {state: 'downloading'; version: string; percent: number}
+    | {state: 'verifying' | 'ready' | 'installing'; version: string};
+
 export type BobrApi = {
     preferences(): Promise<Result<Preferences>>;
     onPreferencesChanged(listener: (preferences: Preferences) => void): () => void;
@@ -86,6 +91,10 @@ export type BobrApi = {
     terminalPreference(choose: boolean): Promise<Result<Preferences>>;
     onOpenSettings(listener: () => void): () => void;
     checkUpdates(): Promise<Result<UpdateInfo>>;
+    updateProgress(): Promise<Result<UpdateProgress>>;
+    downloadUpdate(version: string): Promise<Result<void>>;
+    installUpdate(version: string): Promise<Result<void>>;
+    onUpdateProgress(listener: (progress: UpdateProgress) => void): () => void;
     viewRelease(): Promise<Result<void>>;
     openTerminal(revision: string, id?: string): Promise<Result<void>>;
     places(): Promise<Result<Place[]>>;
@@ -119,6 +128,9 @@ export const channel = {
     terminalPreference: 'bobr:terminalPreference',
     openSettings: 'bobr:open-settings',
     checkUpdates: 'bobr:checkUpdates',
+    updateProgress: 'bobr:updateProgress',
+    downloadUpdate: 'bobr:downloadUpdate',
+    installUpdate: 'bobr:installUpdate',
     viewRelease: 'bobr:viewRelease',
     openTerminal: 'bobr:openTerminal',
     places: 'bobr:places',

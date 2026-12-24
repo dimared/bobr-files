@@ -32,6 +32,10 @@ const api: BobrApi = {
         return () => {settingsListener = undefined;};
     },
     checkUpdates: () => ipcRenderer.invoke(channel.checkUpdates),
+    updateProgress: () => ipcRenderer.invoke(channel.updateProgress),
+    onUpdateProgress: (listener) => listen(channel.updateProgress, listener),
+    downloadUpdate: (version) => ipcRenderer.invoke(channel.downloadUpdate, version),
+    installUpdate: (version) => ipcRenderer.invoke(channel.installUpdate, version),
     viewRelease: () => ipcRenderer.invoke(channel.viewRelease),
     openTerminal: (revision, id) => ipcRenderer.invoke(channel.openTerminal, revision, id),
     places: () => ipcRenderer.invoke(channel.places),

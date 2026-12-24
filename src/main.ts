@@ -13,7 +13,7 @@ import type {Listing, Place, PreviewContent, Result, Thumbnail} from './api';
 import {Files, removePermanently} from './files';
 import {preferences, savePreferences} from './preferences';
 import {openTerminal} from './terminal';
-import {checkUpdates, releasesPage} from './updates';
+import {checkUpdates, releasesPage, Updater} from './updates';
 import {connectSmb, mountedVolumePaths, smbVolumeLabel, unmountVolume} from './volumes';
 
 const indexPath = join(__dirname, '../ui/index.html');
@@ -63,6 +63,7 @@ function handle<T>(name: string, operation: (window: FileWindow, ...args: unknow
     ipcMain.handle(name, async (event: IpcMainInvokeEvent, ...args: unknown[]): Promise<Result<T>> => {
         const window = senderWindow(event);
         if (!window) return {ok: false, error: 'This action is unavailable.'};
+        if (exclusive && updater.progress.state === 'installing') return {ok: false, error: 'Installing update.'};
         if (exclusive && window.pending) return {ok: false, error: 'Wait for the current action to finish.'};
         if (exclusive) window.pending = true;
         try {
@@ -92,7 +93,22 @@ handle(channel.autoUpdates, (_owner, enabled) => {
     if (typeof enabled !== 'boolean') throw new Error('Invalid setting.');
     return updatePreferences({autoUpdates: enabled});
 }, false);
+let restarting = false;
+const updater = new Updater(progress => broadcast(channel.updateProgress, progress), () => {
+    restarting = true;
+    app.quit();
+});
+app.on('before-quit', event => {
+    if (updater.progress.state === 'installing' && !restarting) event.preventDefault();
+});
+app.on('will-quit', () => updater.dispose());
 handle(channel.checkUpdates, checkUpdates, false);
+handle(channel.updateProgress, () => updater.progress, false);
+handle(channel.downloadUpdate, (_owner, version) => updater.prepare(version), false);
+handle(channel.installUpdate, async (_owner, version) => {
+    await favoriteWrites;
+    await updater.install(version, () => !Array.from(fileWindows.values()).some(window => window.pending));
+}, false);
 handle(channel.viewRelease, () => shell.openExternal(releasesPage), false);
 handle(channel.startupFolder, async ({owner}, mode) => {
     if (mode === 'home' || mode === 'last') return updatePreferences({startupFolder: {mode}});
